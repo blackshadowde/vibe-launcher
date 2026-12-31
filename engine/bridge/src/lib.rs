@@ -210,7 +210,7 @@ fn packing(v: &Value) -> archive::Options {
     };
     let level = match v["level"].as_str() {
         Some("fast") => Level::Fast,
-        Some("best") => Level::Best,
+        Some("best") => Level::Small,
         _ => Level::default(),
     };
     let password = v["password"].as_str().filter(|p| !p.is_empty()).map(str::to_owned);
