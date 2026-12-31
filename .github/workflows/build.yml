@@ -61,6 +61,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Test and draw the screens
         run: set -o pipefail; ./gradlew :app:testDebugUnitTest --continue --stacktrace 2>&1 | tee check.log
+      - name: Say where a test crashed
+        if: failure()
+        run: for f in $(find . -name 'hs_err*'); do sed -n '1,30p;/Native frames/,/^$/p;/Java frames/,/^$/p' "$f" | cut -c1-220 | sed 's/^/CRASH /' | head -120; done
       # On a branch of their own, which only ever holds the last ones, so that they open on a phone.
       - name: Put the pictures on the branch screens
         if: always()
