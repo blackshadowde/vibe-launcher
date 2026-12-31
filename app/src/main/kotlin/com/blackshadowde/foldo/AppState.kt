@@ -150,7 +150,7 @@ class AppState(
     val thumbs = Thumbs(context)
     private val places = Places(context)
     private val trash = Trash { drives.map { it.path } }
-    val work = Work(scope, ::say, ::unlockFor, ::busy)
+    val work: Work = Work(scope, ::say, ::unlockFor, ::busy)
 
     var allowed by mutableStateOf(false)
         private set
@@ -476,7 +476,9 @@ class AppState(
     private fun unlockFor(
         task: Task,
         wrong: Boolean,
-    ) = askPassword(task.sources[0], wrong) { work.add(task) }
+    ) {
+        askPassword(task.sources[0], wrong) { work.add(task) }
+    }
 
     // ---- searching
 
