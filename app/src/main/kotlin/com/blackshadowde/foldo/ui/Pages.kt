@@ -334,7 +334,7 @@ fun MapScreen(
                     val places = remember(parts, maxWidth) { squares(big.map { it.size }, maxWidth.value, maxHeight.value) }
                     big.zip(places).forEach { (part, at) ->
                         if (at.width < 6 || at.height < 6) return@forEach
-                        val color = if (part.rest) Color(0xFF8E93A6) else tintOf(part.name)
+                        val color = if (part.rest) Color(0xFF8E93A6) else FolderTints[parts.indexOf(part) % FolderTints.size]
                         Box(
                             Modifier
                                 .offset(at.left.dp, at.top.dp)
@@ -358,13 +358,13 @@ fun MapScreen(
     items(parts.size) { i ->
         val part = parts[i]
         Row(Modifier.press(depth = 0.98f) { onOpen(part) }.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
-            if (part.dir) FolderIcon(tintOf(part.name), null, 38.dp) else Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { SignIcon(Sign.Paper, 22.dp, Soft) }
+            if (part.dir) FolderIcon(FolderTints[i % FolderTints.size], null, 38.dp) else Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { SignIcon(Sign.Paper, 22.dp, Soft) }
             Column(Modifier.weight(1f)) {
                 Row {
                     Words(part.name, 15.sp, FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f))
                     Words(sizeText(part.size), 14.sp, FontWeight.SemiBold)
                 }
-                ThinBar(if ((size ?: 0) > 0) part.size.toFloat() / size!! else 0f, Modifier.padding(top = 7.dp), if (part.rest) Soft else tintOf(part.name))
+                ThinBar(if ((size ?: 0) > 0) part.size.toFloat() / size!! else 0f, Modifier.padding(top = 7.dp), if (part.rest) Soft else FolderTints[i % FolderTints.size])
             }
         }
     }

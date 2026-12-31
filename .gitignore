@@ -6,3 +6,6 @@ local.properties
 engine/target/
 app/src/main/jniLibs/
 *.jks
+samples/
+made/
+seen/

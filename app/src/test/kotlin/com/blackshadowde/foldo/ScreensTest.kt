@@ -285,7 +285,7 @@ class ScreensTest {
 
     @Test fun retouch() = shoot("retouch", tonesFor("snow")) { com.blackshadowde.foldo.ui.RetouchScreen(BitmapFactory.decodeStream(javaClass.getResourceAsStream("/photos/snow.jpg")), null, com.blackshadowde.foldo.data.Retouch(left = 0.1f, top = 0.12f, right = 0.86f, bottom = 0.9f, angle = 4f, contrast = 0.2f, lines = listOf(com.blackshadowde.foldo.data.Line(0xFFFF5C4D.toInt(), 0.012f, listOf(0.3f to 0.4f, 0.4f to 0.3f, 0.5f to 0.42f)))), false, PaddingValues(top = 30.dp, bottom = 12.dp), {}, {}) {} }
 
-    @Test fun compact() = shoot("folder-compact", tonesFor("meadow"), BarView(Page.Folder("/s"), tabs = listOf("Documents", "Phone", "Mountain trip"))) { val all = mixed + photos; FolderScreen(FolderView("Documents", all, look = View.Compact, groups = all.grouped(com.blackshadowde.foldo.data.GroupBy.Type), order = "Name", filter = ""), NoFolder, PaddingValues(top = 30.dp, bottom = 170.dp)) }
+    @Test fun compact() = shoot("folder-compact", tonesFor("meadow"), BarView(Page.Folder("/s"), tabs = listOf("Documents", "Phone", "Mountain trip"))) { val all = mixed + (photos - photos[1]); FolderScreen(FolderView("Documents", all, look = View.Compact, groups = all.grouped(com.blackshadowde.foldo.data.GroupBy.Type), order = "Name", filter = ""), NoFolder, PaddingValues(top = 30.dp, bottom = 170.dp)) }
 
     @Test
     @Config(qualifiers = TABLET)

@@ -156,7 +156,7 @@ jobs:
   device:
     if: inputs.type == 'device'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -176,16 +176,32 @@ jobs:
       - run: ./gradlew :app:assembleRelease
         env:
           ABI: x86_64
+      - name: Make files of every kind, and servers that the virtual phone can reach
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg samba >/dev/null
+          pip install -q --break-system-packages python-docx openpyxl python-pptx fpdf2 pillow pyftpdlib wsgidav cheroot
+          python3 scripts/samples.py samples
+          mkdir -p /tmp/files && echo "Hello over there" > /tmp/files/hello.txt && mkdir -p "/tmp/files/A folder" && chmod -R 777 /tmp/files
+          nohup python3 -m pyftpdlib -p 2121 -w -u tester -P secret1 -d /tmp/files >/tmp/ftp.log 2>&1 &
+          printf 'host: 0.0.0.0\nport: 8088\nprovider_mapping:\n  "/": "/tmp/files"\nsimple_dc:\n  user_mapping:\n    "*":\n      "tester":\n        password: "secret1"\nhttp_authenticator:\n  accept_basic: true\n  accept_digest: false\n  default_to_digest: false\n' > /tmp/dav.yaml
+          nohup wsgidav --config=/tmp/dav.yaml >/tmp/dav.log 2>&1 &
+          docker run -d -p 2222:22 -v /tmp/files:/home/tester/upload atmoz/sftp tester:secret1:1001 || true
+          sudo useradd -M tester && (echo secret1; echo secret1) | sudo smbpasswd -s -a tester
+          printf '[global]\nsmb ports = 4450\nserver role = standalone server\nmap to guest = never\n[files]\npath = /tmp/files\nread only = no\nvalid users = tester\n' | sudo tee /etc/samba/smb.conf >/dev/null
+          sudo systemctl restart smbd; sleep 3; ss -ltn | grep -E '2121|8088|2222|4450' || true
       - name: Let the virtual phone use the processor directly
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SERVERS: 'yes'
         with:
           api-level: 33
           arch: x86_64
           profile: pixel_6
           disable-animations: false
+          disk-size: 6000M
           script: python3 -u scripts/try.py app/build/outputs/apk/release/app-release.apk
       - name: Put the pictures on the branch device
         if: always()
