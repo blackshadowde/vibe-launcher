@@ -85,7 +85,10 @@ fun Stage(
                     if (onTop) LaunchedEffect(tones) { current = tones }
                     Wall(tones) {
                         Box(Modifier.fillMaxSize().padding(start = if (open.page is Page.Look) 0.dp else side)) {
-                            holder.SaveableStateProvider(open.id) { PageOf(app, open, inner, edges, cells, { menu = it }) }
+                            // Nothing on a page may look through itself.
+                            CompositionLocalProvider(LocalBehind provides null) {
+                                holder.SaveableStateProvider(open.id) { PageOf(app, open, inner, edges, cells) { menu = it } }
+                            }
                         }
                     }
                 }

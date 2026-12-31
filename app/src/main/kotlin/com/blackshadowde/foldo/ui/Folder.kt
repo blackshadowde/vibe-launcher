@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -97,8 +98,10 @@ fun FolderScreen(
     val state = rememberLazyGridState()
     val far by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 420 } }
     val touch = { item: Item, from: Rect? -> if (choosing) actions.choose(item) else actions.open(item, from) }
+    // The buttons only see the list. A panel that saw itself would never finish drawing.
+    val list = rememberBehind()
     Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(GridCells.Fixed(view.wide), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = edges.calculateBottomPadding())) {
+        LazyVerticalGrid(GridCells.Fixed(view.wide), Modifier.fillMaxSize().seenBy(list), state, contentPadding = PaddingValues(bottom = edges.calculateBottomPadding())) {
             whole("head") { Head(view, folders.size, files, actions, edges) }
             when {
                 view.problem != null -> whole("problem") { Note(view.problem) }
@@ -116,7 +119,7 @@ fun FolderScreen(
                 items(files, key = { it.path }) { item -> FileCell(item, gallery, if (choosing) item.path in view.chosen else null, Modifier.animateItem(), { actions.choose(item) }) { touch(item, it) } }
             }
         }
-        TopButtons(view, far, actions, Modifier.padding(top = edges.calculateTopPadding()))
+        CompositionLocalProvider(LocalBehind provides list) { TopButtons(view, far, actions, Modifier.padding(top = edges.calculateTopPadding())) }
     }
 }
 

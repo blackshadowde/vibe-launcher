@@ -144,7 +144,7 @@ class ScreensTest {
             val behind = rememberBehind()
             CompositionLocalProvider(LocalThumbs provides thumbs, LocalBehind provides behind) {
                 Wall(tones) {
-                    Box(Modifier.fillMaxSize().seenBy(behind)) { Wall(tones) { Box(Modifier.fillMaxSize().padding(start = if (rail) 124.dp else 0.dp)) { content() } } }
+                    Box(Modifier.fillMaxSize().seenBy(behind)) { Wall(tones) { CompositionLocalProvider(LocalBehind provides null) { Box(Modifier.fillMaxSize().padding(start = if (rail) 124.dp else 0.dp)) { content() } } } }
                     if (rail && bar != null) Rail(bar, NoBar, Modifier.padding(18.dp))
                     if (bar != null) Box(Modifier.fillMaxSize()) { FloatingBar(bar, NoBar, Modifier.align(Alignment.BottomCenter).padding(14.dp), pages = !rail) }
                 }
