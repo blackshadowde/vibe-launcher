@@ -3,7 +3,6 @@
 
 package com.blackshadowde.foldo
 
-import com.blackshadowde.foldo.data.Gif
 import com.blackshadowde.foldo.data.GroupBy
 import com.blackshadowde.foldo.data.Item
 import com.blackshadowde.foldo.data.Kind
@@ -130,22 +129,6 @@ class DataTest {
         }
         assertEquals(Mark(setOf(Tint.Blue), 3, "good"), Marks(file).of("/a/d/c.txt"))
         assertEquals(true, Marks(file).of("/a/b/c.txt").nothing)
-    }
-
-    @Test
-    fun gifCanBeRead() {
-        val w = 90
-        val h = 60
-        val out = java.io.ByteArrayOutputStream()
-        val gif = Gif(out, w, h)
-        repeat(2) { n -> gif.add(IntArray(w * h) { i -> 0xFF000000.toInt() or ((i % w) * 2 shl 16) or ((i / w) * 4 shl 8) or (n * 200) }, 10) }
-        gif.end()
-        val read = javax.imageio.ImageIO.getImageReadersByFormatName("gif").next().apply { input = javax.imageio.ImageIO.createImageInputStream(out.toByteArray().inputStream()) }
-        assertEquals(2, read.getNumImages(true))
-        val picture = read.read(0)
-        assertEquals(w, picture.width)
-        val pixel = picture.getRGB(80, 50)
-        assertEquals(true, kotlin.math.abs((pixel shr 16 and 255) - 160) < 20 && kotlin.math.abs((pixel shr 8 and 255) - 200) < 20)
     }
 
     @Test

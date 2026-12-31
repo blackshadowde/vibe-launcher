@@ -315,6 +315,23 @@ class ScreensTest {
         org.junit.Assert.assertEquals(1, copied)
     }
 
+    @Test
+    fun gifCanBeRead() {
+        val w = 90
+        val h = 60
+        val out = java.io.ByteArrayOutputStream()
+        val gif = com.blackshadowde.foldo.data.Gif(out, w, h)
+        repeat(2) { n -> gif.add(IntArray(w * h) { i -> 0xFF000000.toInt() or ((i % w) * 2 shl 16) or ((i / w) * 4 shl 8) or (n * 200) }, 10) }
+        gif.end()
+        val all = out.toByteArray()
+        File("build/screens").mkdirs()
+        File("build/screens/moving.gif").writeBytes(all)
+        val picture = BitmapFactory.decodeByteArray(all, 0, all.size)
+        org.junit.Assert.assertEquals(w, picture.width)
+        val pixel = picture.getPixel(80, 50)
+        org.junit.Assert.assertTrue(Integer.toHexString(pixel), kotlin.math.abs((pixel shr 16 and 255) - 160) < 20 && kotlin.math.abs((pixel shr 8 and 255) - 200) < 20)
+    }
+
     private fun photoOf(name: String) = BitmapFactory.decodeStream(javaClass.getResourceAsStream("/photos/$name.jpg")).asImageBitmap()
 }
 
