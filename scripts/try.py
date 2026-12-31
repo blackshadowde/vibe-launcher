@@ -2,7 +2,7 @@
 # Copyright 2027 blackshadowde
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Uses the app on a virtual phone like a person would, and takes pictures. The files are checked afterwards."""
-import glob, os, re, subprocess, sys, time, zipfile
+import glob, html, os, re, subprocess, sys, time, zipfile
 
 APP = "com.blackshadowde.foldo"
 ROOT = "/sdcard"
@@ -18,33 +18,54 @@ def sh(line):
     return adb("shell", line)
 
 
+phone = None
+
+
 def nodes():
-    for _ in range(4):
-        sh("uiautomator dump /data/local/tmp/ui.xml")
-        text = sh("cat /data/local/tmp/ui.xml")
-        if "<node" in text:
-            return re.findall(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
-        time.sleep(1)
+    """What is on the screen: words, description, and the corners."""
+    global phone
+    if phone is None:
+        import uiautomator2
+
+        phone = uiautomator2.connect()
+    for _ in range(3):
+        try:
+            text = phone.dump_hierarchy()
+        except Exception as e:
+            print("dump", e)
+            time.sleep(1)
+            continue
+        out = []
+        for one in re.findall(r"<node [^>]*>", text):
+            g = lambda key: html.unescape(re.search(f' {key}="([^"]*)"', one)[1])
+            box = re.findall(r"\d+", g("bounds"))
+            if g("package") == APP or g("package") == "android":
+                out.append((g("text"), g("content-desc"), *box))
+        return out
     return []
 
 
-def find(word, exact=True):
+def find(word, exact=True, low=False):
+    """The middle of something. With [low] the lowest one, for the bar at the bottom."""
+    hits = []
     for text, desc, *box in nodes():
         if word in (text, desc) or (not exact and (word in text or word in desc)):
             a, b, c, d = map(int, box)
-            return (a + c) // 2, (b + d) // 2
+            if c > a and d > b:
+                hits.append(((a + c) // 2, (b + d) // 2))
+    return (max(hits, key=lambda p: p[1]) if low else hits[0]) if hits else None
 
 
-def tap(word, long=False, exact=True, up=0):
-    for _ in range(6):
-        at = find(word, exact)
+def tap(word, long=False, exact=True, up=0, low=False):
+    for _ in range(4):
+        at = find(word, exact, low)
         if at:
             x, y = at[0], at[1] - up
             sh(f"input swipe {x} {y} {x} {y} 900" if long else f"input tap {x} {y}")
-            time.sleep(1.8)
+            time.sleep(1.5)
             return True
-        time.sleep(1.5)
-    wrong.append(f"'{word}' isn't on the screen")
+        time.sleep(1)
+    wrong.append(f"'{word}' isn't on the screen (line {sys._getframe(1).f_lineno})")
     shot("missing-" + re.sub(r"\W", "", word))
     return False
 
@@ -77,7 +98,8 @@ def seek(word, long=False):
     """Scrolls down until it is there, then taps it."""
     for _ in range(9):
         at = find(word)
-        if at:
+        # Not what lies under the bar.
+        if at and at[1] < h * 0.84:
             sh(f"input swipe {at[0]} {at[1]} {at[0]} {at[1]} 900" if long else f"input tap {at[0]} {at[1]}")
             time.sleep(1.8)
             return True
@@ -151,31 +173,31 @@ back()
 sh(f"input swipe {w // 6} {int(h * .5)} {w // 6} {int(h * .5)} 900")
 time.sleep(1.5)
 shot("05-chosen")
-tap("Copy")
+tap("Copy", low=True)
 time.sleep(2)
 shot("06a-after-copy")
 back(), back()
 shot("06-held")
-tap("Documents")
+tap("Documents", low=True)
 tap("Put here")
 time.sleep(2)
 shot("07-copied")
 print(sh(f"ls -R {ROOT}/Documents"))
 if "jpg" not in sh(f"ls {ROOT}/Documents"):
     wrong.append("The photo wasn't copied")
-back()
+start()
 
 # ---- the archive
 tap("Download")
 shot("08-download")
-tap("Letters.zip", up=60)
+seek("Letters.zip")
 time.sleep(1)
 shot("09-archive")
 tap("Extract all")
 time.sleep(3)
 shot("10-extracted")
 there(f"{ROOT}/Download/Letters/deep/second.txt")
-back(), back()
+start()
 
 # ---- searching inside files
 tap("Search")
@@ -198,8 +220,8 @@ tap("Duplicates")
 shot("13-duplicates")
 back()
 
-# ---- moving something large, with its progress
-tap("Home")
+# ---- into the trash and back
+start()
 tap("Movies")
 tap("large.bin", long=True, up=60)
 tap("Trash")
@@ -219,7 +241,7 @@ start()
 seek("Work")
 tap("file1.txt", long=True, up=60)
 tap("All")
-tap("More")
+tap("More", low=True)
 shot("20-menu")
 tap("Rename all")
 tap("New name, for example Trip {nn}")
@@ -236,7 +258,7 @@ tap("Undo")
 time.sleep(2)
 there(f"{ROOT}/Work/file2.txt")
 tap("file1.txt", long=True, up=60)
-tap("More")
+tap("More", low=True)
 tap("Tag and rate")
 tap("Blue")
 tap("4 stars")
@@ -244,14 +266,14 @@ shot("23-tag")
 tap("Save")
 shot("24-tagged")
 tap("file2.txt", long=True, up=60)
-tap("More")
+tap("More", low=True)
 tap("Pack")
 shot("25-pack")
 tap(".7z")
 tap("Password, if you want one")
 say("secret")
 back()
-tap("Pack")
+tap("Pack", low=True)
 time.sleep(3)
 there(f"{ROOT}/Work/file2.7z")
 tap("file2.7z", up=60)
@@ -284,6 +306,9 @@ if os.path.isdir("samples"):
         for _ in range(3):
             sh(f"input swipe {w // 2} {int(h * .35)} {w // 2} {int(h * .8)} 200")
         time.sleep(1)
+        if not find("Samples"):
+            start()
+            seek("Samples")
         if not seek(name):
             continue
         time.sleep(2.5)
@@ -294,6 +319,8 @@ if os.path.isdir("samples"):
         expect(words, name)
         back()
     # Changing a text
+    start()
+    seek("Samples")
     seek("Main.kt")
     tap("Change the text")
     sh(f"input tap {w // 2} {int(h * .3)}")
@@ -318,7 +345,8 @@ if os.path.isdir("samples"):
     sh(f"input tap {w // 2} {int(h * .45)}")
     time.sleep(0.5)
     shot("43-film")
-    back()
+    start()
+    seek("Samples")
     seek("Song.mp3")
     time.sleep(2.5)
     shot("44-song")
@@ -390,7 +418,7 @@ tap("More")
 tap("Convert and resize")
 shot("54-convert")
 tap("WEBP")
-tap("Convert")
+tap("Convert", low=True)
 time.sleep(4)
 if ".webp" not in sh(f"ls '{ROOT}/Pictures/Mountain trip'"):
     wrong.append("The photo wasn't converted")
@@ -400,7 +428,7 @@ crashed("photos")
 start()
 seek("Work")
 tap("file1.txt", long=True, up=60)
-tap("More")
+tap("More", low=True)
 tap("Send nearby")
 time.sleep(2)
 tap("Page for any browser")

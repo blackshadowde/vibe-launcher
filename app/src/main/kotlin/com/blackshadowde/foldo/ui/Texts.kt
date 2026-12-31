@@ -205,7 +205,7 @@ fun TextView(
             WideButton("Save") { save(false) }
         } else {
             RoundButton(Sign.Search, "Find") { find = if (find == null) "" else null }
-            if (text?.optBoolean("canSave") == true && (whole?.length ?: 0) < 400_000) RoundButton(Sign.Edit, "Change the text") { edited = whole }
+            if (text?.optBoolean("canSave") == true && !app.isCopy(item) && (whole?.length ?: 0) < 400_000) RoundButton(Sign.Edit, "Change the text") { edited = whole }
             ends()
         }
     }

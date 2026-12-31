@@ -310,7 +310,11 @@ class ScreensTest {
             }
         }
         val node = rule.onNodeWithText("Copy")
-        println("BOUNDS " + node.fetchSemanticsNode().boundsInRoot + " " + node.fetchSemanticsNode().touchBoundsInRoot)
+        // What a screen reader is told.
+        val compose = rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0).let { (it as android.view.ViewGroup).getChildAt(0) }
+        val said = rule.runOnUiThread { compose.accessibilityNodeProvider.createAccessibilityNodeInfo(node.fetchSemanticsNode().id) }
+        val place = android.graphics.Rect().also { said!!.getBoundsInScreen(it) }
+        org.junit.Assert.assertTrue("A screen reader hears $place", place.height() > 60 && place.width() > 60)
         node.performClick()
         org.junit.Assert.assertEquals(1, copied)
     }

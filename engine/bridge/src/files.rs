@@ -98,7 +98,7 @@ fn difference(d: &compare::Difference, way: compare::Way) -> Value {
 }
 
 fn node(n: &usage::Node) -> Value {
-    json!({ "name": n.label(), "size": n.size, "files": n.files, "dir": n.is_dir })
+    json!({ "name": n.name.to_string_lossy(), "size": n.size, "files": n.files, "dir": n.is_dir })
 }
 
 fn song_field(name: &str) -> Option<songs::Field> {

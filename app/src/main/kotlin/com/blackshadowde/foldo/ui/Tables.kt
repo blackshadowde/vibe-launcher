@@ -215,7 +215,7 @@ fun SheetsView(
     val said = sheet.getJSONArray("widths")
     val table = remember(open, at) { Table(sheet.getString("name"), sheet.getInt("rows"), columns, emptyList(), List(columns) { if (it < said.length()) (said.getDouble(it).toFloat() * 1.55f).let { w -> if (w <= 0f) 0f else w.coerceIn(34f, 320f) } else 128f }, if (csv) 1 else sheet.optInt("frozen")) }
     TableScreen(table, edges, rows) { r, c, text ->
-        if (about.optBoolean("canChange")) {
+        if (about.optBoolean("canChange") && !app.isCopy(item)) {
             app.ask =
                 Ask.Name("${columnName(c)}${r + 1}", text, "Save", { null }) { new ->
                     scope.launch {

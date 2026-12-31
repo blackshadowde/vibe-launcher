@@ -387,7 +387,8 @@ mod tests {
         std::fs::write(at("r/new.txt"), "one\n2\nthree\n").unwrap();
         let rows = ok(50, "diff", json!({ "left": at("l/new.txt"), "right": at("r/new.txt") }));
         assert_eq!(rows["rows"][1]["k"], "changed");
-        assert!(ok(51, "map", json!({ "root": dir.path() }))["size"].as_u64().unwrap() > 0);
+        let map = ok(51, "map", json!({ "root": dir.path() }));
+        assert!(map["parts"].as_array().unwrap().iter().any(|p| p["name"] == "l" && p["dir"] == true), "{map}");
     }
 
     #[test]

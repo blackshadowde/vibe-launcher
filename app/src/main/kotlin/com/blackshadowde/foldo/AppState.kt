@@ -525,6 +525,9 @@ class AppState(
     /** A place for something that is only opened, which nobody sees and which is empty after the next start. */
     fun opened(name: String): File = File(context.cacheDir, "opened/${System.nanoTime()}").apply { mkdirs() }.resolve(name.replace('/', '_').ifBlank { "file" })
 
+    /** Out of an archive or from another computer: changes to it would get lost. */
+    fun isCopy(item: Item): Boolean = item.path.startsWith(context.cacheDir.path)
+
     private fun share(item: Item) = FileProvider.getUriForFile(context, "${context.packageName}.files", item.file)
 
     fun openOutside(item: Item) {
