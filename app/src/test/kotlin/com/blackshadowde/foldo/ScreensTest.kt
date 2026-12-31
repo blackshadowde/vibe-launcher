@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.blackshadowde.foldo.data.Drive
 import com.blackshadowde.foldo.data.Item
@@ -205,6 +207,30 @@ class ScreensTest {
     @Test
     @Config(qualifiers = TABLET)
     fun tabletFolder() = shoot("tablet-folder", tonesFor("alpine"), BarView(Page.Folder("/s"), chosen = 3, chosenBytes = 17_100_000), true) { FolderScreen(FolderView("Mountain trip", mixed.take(2) + photos, chosen = photos.take(3).map { it.path }.toSet(), hero = photoOf("alpine"), order = "Newest", wide = 8), NoFolder, PaddingValues(top = 18.dp, bottom = 170.dp)) }
+
+    /** The bar floats over the page: its buttons have to have a place, for fingers and for screen readers. */
+    @Test
+    fun barCanBeTouched() {
+        var copied = 0
+        val actions = object : BarActions by NoBar {
+            override fun copy() {
+                copied++
+            }
+        }
+        rule.setContent {
+            val behind = rememberBehind()
+            CompositionLocalProvider(LocalBehind provides behind) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().seenBy(behind)) { Wall(Evening) {} }
+                    FloatingBar(BarView(Page.Folder("/s"), chosen = 1), actions, Modifier.align(Alignment.BottomCenter).padding(14.dp))
+                }
+            }
+        }
+        val node = rule.onNodeWithText("Copy")
+        println("BOUNDS " + node.fetchSemanticsNode().boundsInRoot + " " + node.fetchSemanticsNode().touchBoundsInRoot)
+        node.performClick()
+        org.junit.Assert.assertEquals(1, copied)
+    }
 
     private fun photoOf(name: String) = BitmapFactory.decodeStream(javaClass.getResourceAsStream("/photos/$name.jpg")).asImageBitmap()
 }
