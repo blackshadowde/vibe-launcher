@@ -1,0 +1,49 @@
+# Actions > Build Foldo > Run workflow.
+#
+# release  the app to install
+# check    the tests, and a picture of every screen, without a device
+# engine   only whether the engine builds for Android, and its tests
+name: Build Foldo
+
+on:
+  workflow_dispatch:
+    inputs:
+      type:
+        description: release makes the app. check runs the tests and draws the screens
+        type: choice
+        options: [release, check, engine]
+        default: release
+      publish:
+        description: With release - puts it on GitHub as a new version. Needs your own key
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  engine:
+    if: inputs.type == 'engine'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustc --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: engine-${{ hashFiles('engine/Cargo.lock', 'engine/**/Cargo.toml') }}
+          restore-keys: engine-
+      - name: Build for Android
+        run: set -o pipefail; engine/build-android.sh 2>&1 | tee engine.log
+      - name: Test
+        run: set -o pipefail; cargo test --manifest-path engine/Cargo.toml -p foldo-bridge 2>&1 | tee -a engine.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine
+          path: |
+            engine.log
+            engine/Cargo.lock

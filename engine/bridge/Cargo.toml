@@ -1,0 +1,20 @@
+[package]
+name = "foldo-bridge"
+description = "Lets the app call the engine"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "foldo"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+obsidra-core = { path = "../obsidra-core" }
+anyhow = "1.0.105"
+jni = "0.21.1"
+serde_json = "1.0.157"
+
+[dev-dependencies]
+tempfile = "3.27.0"

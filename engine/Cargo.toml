@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = ["obsidra-core", "bridge"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"
