@@ -76,10 +76,10 @@ class Blob private constructor(
         val Cookie = waves(9, 0.075f)
         val Cookie12 = waves(12, 0.055f)
         val Pentagon = corners(5)
-        val Pill = oval(0.58f)
+        val Pill = oval(0.76f)
         val Sunny = waves(8, 0.11f)
         val Clover = waves(4, 0.13f)
-        val Oval = oval(0.74f)
+        val Oval = oval(0.86f)
         internal val Turns = listOf(Burst, Cookie, Pentagon, Pill, Sunny, Clover, Oval)
     }
 }

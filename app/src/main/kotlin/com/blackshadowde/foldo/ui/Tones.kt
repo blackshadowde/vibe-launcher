@@ -155,7 +155,7 @@ fun Wall(
     }
 }
 
-fun tintOf(name: String): Color = FolderTints[abs(name.lowercase().hashCode() * 31 xor name.length * 7) % FolderTints.size]
+fun tintOf(name: String): Color = FolderTints[(abs(name.lowercase().hashCode() * -1640531527) ushr 12) % FolderTints.size]
 
 fun Color.over(under: Color): Color {
     val a = alpha

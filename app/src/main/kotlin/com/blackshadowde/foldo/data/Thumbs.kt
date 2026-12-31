@@ -46,6 +46,15 @@ class Thumbs(
         side: Int = SMALL,
     ): ImageBitmap? = kept[key(item, side)]
 
+    /** For tests, where the system makes no small pictures. */
+    internal fun keep(
+        item: Item,
+        side: Int,
+        image: ImageBitmap,
+    ) {
+        kept.put(key(item, side), image)
+    }
+
     suspend fun of(
         item: Item,
         side: Int = SMALL,

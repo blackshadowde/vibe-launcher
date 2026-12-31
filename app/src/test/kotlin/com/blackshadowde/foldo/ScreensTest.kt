@@ -56,7 +56,6 @@ import com.blackshadowde.foldo.ui.WelcomeScreen
 import com.blackshadowde.foldo.ui.rememberBehind
 import com.blackshadowde.foldo.ui.seenBy
 import com.blackshadowde.foldo.ui.tones
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,11 +133,9 @@ class ScreensTest {
     ) {
         // The melting shapes never rest.
         rule.mainClock.autoAdvance = false
-        for (p in photos) {
-            runBlocking {
-                thumbs.of(p)
-                thumbs.of(p, 700)
-            }
+        for (p in photos + home.recent.orEmpty().filter { File(it.path).exists() }) {
+            val image = BitmapFactory.decodeFile(p.path).asImageBitmap()
+            for (side in listOf(Thumbs.SMALL, 700)) thumbs.keep(p, side, image)
         }
         rule.setContent {
             val behind = rememberBehind()
