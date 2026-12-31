@@ -60,6 +60,9 @@ class Trash(
                 Thrown(file.item().let { if (it.dir) it.copy(size = weight(file)) else it }, note.getString("from"), note.getLong("at"), folder.path)
             }.sortedByDescending { it.at }
 
+    /** What was at one of these places when it was thrown away last. */
+    fun last(paths: List<String>): List<Thrown> = list().filter { it.from in paths }.distinctBy { it.from }
+
     /** Back to where they were, under a free name when the old one is taken. Returns where they are now. */
     fun restore(all: List<Thrown>): List<String> =
         all.mapNotNull { thrown ->
@@ -75,7 +78,18 @@ class Trash(
 
     fun remove(all: List<Thrown>) = all.forEach { File(it.folder).deleteRecursively() }
 
-    fun tidy(now: Long = System.currentTimeMillis()) = remove(list().filter { now - it.at > KEPT })
+    fun tidy(now: Long = System.currentTimeMillis()) {
+        remove(list().filter { now - it.at > KEPT })
+        // What the engine keeps, so that its changes can be taken back.
+        for (root in roots()) {
+            val old = File(root, ".Foldo/Old")
+            val notes = File(old, "info").listFiles().orEmpty().filter { now - it.lastModified() > KEPT / 4 }
+            for (note in notes) {
+                File(old, "files/${note.name.removeSuffix(".trashinfo")}").deleteRecursively()
+                note.delete()
+            }
+        }
+    }
 
     private companion object {
         const val NOTE = "note.json"
@@ -125,4 +139,36 @@ class Prefs(
     var hidden: Boolean
         get() = store.getBoolean("hidden", false)
         set(value) = store.edit().putBoolean("hidden", value).apply()
+
+    private fun list(key: String): List<String> = runCatching { JSONArray(store.getString(key, "[]")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+
+    /** Searches that are kept. */
+    var searches: List<String>
+        get() = list("searches")
+        set(value) = store.edit().putString("searches", JSONArray(value).toString()).apply()
+    var view: View
+        get() = View.entries.getOrElse(store.getInt("view", if (rows) 1 else 0)) { View.Tiles }
+        set(value) = store.edit().putInt("view", value.ordinal).apply()
+
+    /** Cells more or fewer beside each other. */
+    var size: Int
+        get() = store.getInt("size", 0)
+        set(value) = store.edit().putInt("size", value).apply()
+    var groupBy: GroupBy
+        get() = GroupBy.entries.getOrElse(store.getInt("group", 0)) { GroupBy.Nothing }
+        set(value) = store.edit().putInt("group", value.ordinal).apply()
+    var name: String
+        get() = store.getString("name", null) ?: android.os.Build.MODEL
+        set(value) = store.edit().putString("name", value).apply()
+    var darkPaper: Boolean
+        get() = store.getBoolean("darkPaper", false)
+        set(value) = store.edit().putBoolean("darkPaper", value).apply()
+
+    /** Of text in documents and files, as a part of the usual size. */
+    var textSize: Float
+        get() = store.getFloat("textSize", 1f)
+        set(value) = store.edit().putFloat("textSize", value).apply()
+    var servers: String
+        get() = store.getString("servers", "[]") ?: "[]"
+        set(value) = store.edit().putString("servers", value).apply()
 }

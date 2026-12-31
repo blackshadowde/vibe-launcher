@@ -18,6 +18,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
@@ -98,5 +99,60 @@ class DataTest {
         assertEquals(1, trash.list().size)
         trash.tidy(now = 31 * day)
         assertTrue(trash.list().isEmpty())
+    }
+
+    @Test
+    fun groupsAndPatterns() {
+        val now = System.currentTimeMillis()
+        val all = listOf(Item("/a/x.jpg", "x.jpg", false, 5, now / 1000), Item("/a/b.pdf", "b.pdf", false, 2_000_000, now / 1000 - 86_400), Item("/a/y.jpg", "y.jpg", false, 5, now / 1000 - 400L * 86_400))
+        assertEquals(listOf("Photos", "Documents"), all.grouped(GroupBy.Type).map { it.first })
+        assertEquals(listOf("Today", "Yesterday"), all.grouped(GroupBy.Date).map { it.first }.take(2))
+        assertEquals(2, all.grouped(GroupBy.Size).size)
+        assertEquals(true, matches("*.jpg", "Photo.JPG"))
+        assertEquals(false, matches("*.jpg", "Photo.jpg.txt"))
+        assertEquals(true, matches("hot", "Photo.jpg"))
+    }
+
+    @Test
+    fun marksMoveAlong() {
+        val file = java.io.File.createTempFile("marks", ".json").apply { delete() }
+        Marks(file).run {
+            set("/a/b/c.txt", Mark(setOf(Tint.Blue), 3, "good"))
+            moved("/a/b", "/a/d")
+        }
+        assertEquals(Mark(setOf(Tint.Blue), 3, "good"), Marks(file).of("/a/d/c.txt"))
+        assertEquals(true, Marks(file).of("/a/b/c.txt").nothing)
+    }
+
+    @Test
+    fun gifCanBeRead() {
+        val w = 90
+        val h = 60
+        val out = java.io.ByteArrayOutputStream()
+        val gif = Gif(out, w, h)
+        repeat(2) { n -> gif.add(IntArray(w * h) { i -> 0xFF000000.toInt() or ((i % w) * 2 shl 16) or ((i / w) * 4 shl 8) or (n * 200) }, 10) }
+        gif.end()
+        val read = javax.imageio.ImageIO.getImageReadersByFormatName("gif").next().apply { input = javax.imageio.ImageIO.createImageInputStream(out.toByteArray().inputStream()) }
+        assertEquals(2, read.getNumImages(true))
+        val picture = read.read(0)
+        assertEquals(w, picture.width)
+        val pixel = picture.getRGB(80, 50)
+        assertEquals(true, kotlin.math.abs((pixel shr 16 and 255) - 160) < 20 && kotlin.math.abs((pixel shr 8 and 255) - 200) < 20)
+    }
+
+    @Test
+    fun readsWebDav() {
+        val xml = """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/My%20files/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>
+            <d:response><d:href>/dav/My%20files/a%20b.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>12</d:getcontentlength><d:getlastmodified>Fri, 01 Jan 2027 10:00:00 GMT</d:getlastmodified></d:prop></d:propstat></d:response></d:multistatus>"""
+        val base = "http://box.local/".toHttpUrl()
+        val all = davItems(xml.toByteArray(), base, "/dav/My files")
+        assertEquals(listOf(Item("/dav/My files/a b.txt", "a b.txt", false, 12, 1798797600)), all)
+    }
+
+    @Test
+    fun squaresFillTheRoom() {
+        val all = com.blackshadowde.foldo.ui.squares(listOf(50, 30, 10, 6, 4), 300f, 200f)
+        assertEquals(60000f, all.sumOf { (it.width * it.height).toDouble() }.toFloat(), 30f)
+        assertEquals(true, all.all { it.left >= -0.1f && it.right <= 300.1f && it.top >= -0.1f && it.bottom <= 200.1f })
     }
 }

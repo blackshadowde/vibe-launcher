@@ -159,8 +159,9 @@ impl Me {
         Info {
             alias: self.name.clone(),
             version: "2.0".into(),
-            device_model: Some("Linux".into()),
-            device_type: Some("desktop".into()),
+            // Foldo: it runs on phones.
+            device_model: Some(if cfg!(target_os = "android") { "Android" } else { "Linux" }.into()),
+            device_type: Some(if cfg!(target_os = "android") { "mobile" } else { "desktop" }.into()),
             fingerprint: self.identity.fingerprint.clone(),
             port,
             protocol: port.map(|_| "https".into()),

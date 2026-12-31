@@ -15,11 +15,14 @@ import com.blackshadowde.foldo.engine.Locked
 import com.blackshadowde.foldo.engine.json
 import com.blackshadowde.foldo.engine.objects
 import com.blackshadowde.foldo.engine.strings
+import com.blackshadowde.foldo.engine.words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -33,7 +36,23 @@ enum class Doing(
     Pack("Packing", "Packed"),
     Extract("Extracting", "Extracted"),
     Delete("Deleting", "Deleted"),
+    Convert("Converting", "Converted"),
+    Split("Splitting", "Split"),
+    Join("Joining", "Joined"),
+    Test("Testing", "Nothing is damaged in"),
+    Send("Sending", "Sent"),
+    Receive("Receiving", "Received"),
 }
+
+/** How things are packed. */
+class Packing(
+    val format: String = "zip",
+    val password: String? = null,
+    /** "fast", "normal" or "best". */
+    val level: String = "normal",
+    /** The most bytes in one file, when it is cut into parts. */
+    val split: Long? = null,
+)
 
 /** Something that takes a while: copying, packing and so on. */
 class Task(
@@ -41,6 +60,8 @@ class Task(
     val sources: List<Item>,
     val to: String?,
     private val args: JSONObject,
+    /** Work that the app does itself instead of the engine. */
+    private val own: (suspend (Task) -> JSONObject)? = null,
     val onDone: (List<String>) -> Unit,
 ) {
     var part by mutableStateOf<Float?>(null)
@@ -58,7 +79,25 @@ class Task(
     var paused by mutableStateOf(false)
         internal set
     internal var job: Job? = null
-    internal var stopped = false
+    var stopped = false
+        internal set
+
+    /** How far own work is. */
+    fun show(
+        done: Float?,
+        now: () -> String,
+    ) {
+        part = done
+        name = now()
+    }
+
+    fun show(
+        done: Long,
+        total: Long,
+    ) {
+        bytes = done to total
+        part = if (total > 0) (done.toDouble() / total).toFloat().coerceIn(0f, 1f) else null
+    }
 
     val what: String = if (sources.size == 1) sources[0].name else countText(sources.size, "item")
     val place: String get() = to?.let { File(it).name }.orEmpty()
@@ -66,6 +105,7 @@ class Task(
     val secondsLeft: Long? get() = if (speed > 0 && bytes.second > bytes.first && !paused) (bytes.second - bytes.first) / speed + 1 else null
 
     internal suspend fun run(): JSONObject {
+        if (own != null) return withContext(Dispatchers.IO) { own.invoke(this@Task) }
         val mine = Engine.job()
         job = mine
         try {
@@ -76,6 +116,12 @@ class Task(
                     Doing.Pack -> "pack"
                     Doing.Extract -> "extract"
                     Doing.Delete -> "delete"
+                    Doing.Convert -> "repack"
+                    Doing.Split -> "split"
+                    Doing.Join -> "join"
+                    Doing.Test -> "test"
+                    Doing.Send -> "send"
+                    Doing.Receive -> "answer"
                 }
             return mine.run(name, args)
         } finally {
@@ -91,6 +137,7 @@ class Work(
     private val say: (String) -> Unit,
     private val onLocked: (Task, Boolean) -> Unit,
     private val onBusy: (Boolean) -> Unit,
+    private val onUndo: (Change) -> Unit = {},
 ) {
     val waiting = mutableStateListOf<Task>()
     var running by mutableStateOf<Task?>(null)
@@ -100,15 +147,17 @@ class Work(
         sources: List<Item>,
         to: String,
         move: Boolean,
+        /** What happens to names that are taken: "both", "replace" or "skip". */
+        taken: String = "both",
         onDone: (List<String>) -> Unit,
-    ) = add(Task(if (move) Doing.Move else Doing.Copy, sources, to, json("sources" to sources.map { it.path }, "to" to to), onDone))
+    ) = add(Task(if (move) Doing.Move else Doing.Copy, sources, to, json("sources" to sources.map { it.path }, "to" to to, "taken" to taken), onDone))
 
     fun pack(
         sources: List<Item>,
         file: String,
-        password: String?,
+        how: Packing,
         onDone: (List<String>) -> Unit,
-    ) = add(Task(Doing.Pack, sources, File(file).parent, json("sources" to sources.map { it.path }, "to" to file, "format" to File(file).extension, "password" to password), onDone))
+    ) = add(Task(Doing.Pack, sources, File(file).parent, json("sources" to sources.map { it.path }, "to" to file, "format" to how.format, "password" to how.password, "level" to how.level, "split" to how.split), onDone))
 
     fun extract(
         archive: Item,
@@ -160,6 +209,8 @@ class Work(
                 when {
                     task.stopped || got.optBoolean("cancelled") -> say("Stopped")
                     failed.isNotEmpty() -> say("${File(failed[0].getString("path")).name}: ${failed[0].getString("why")}" + if (failed.size > 1) " And ${failed.size - 1} more." else "")
+                    got.words("undo") != null -> onUndo(Change("${task.doing.done} ${task.what}", got.words("undo")))
+                    got.optBoolean("pin") -> say("The other device asks for its PIN. Switch that off there, or send from its side.")
                     else -> say("${task.doing.done} ${task.what}")
                 }
                 task.onDone(made)

@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -42,9 +48,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blackshadowde.foldo.data.Item
 import com.blackshadowde.foldo.data.Kind
+import com.blackshadowde.foldo.data.View
 import com.blackshadowde.foldo.data.countText
 import com.blackshadowde.foldo.data.dateText
+import com.blackshadowde.foldo.data.item
 import com.blackshadowde.foldo.data.sizeText
+import com.blackshadowde.foldo.data.sortedAs
 
 /** The inside of a folder, of an archive, or everything of one kind. */
 data class FolderView(
@@ -52,13 +61,22 @@ data class FolderView(
     val items: List<Item>?,
     val problem: String? = null,
     val chosen: Set<String> = emptySet(),
-    val rows: Boolean = false,
+    val look: View = View.Tiles,
+    val groups: List<Pair<String, List<Item>>>? = null,
+    /** What the names have to have; null while nobody filters. */
+    val filter: String? = null,
+    /** The folders from the drive down to this one, for columns. */
+    val above: List<Item> = emptyList(),
+    /** Files of different folders, so each one says where it is. */
+    val mixed: Boolean = false,
     /** A large picture at the top. */
     val hero: ImageBitmap? = null,
     val archive: Boolean = false,
     val canChange: Boolean = true,
     val order: String = "",
     val wide: Int = 3,
+    /** Larger cells than usual when above 0, smaller ones below. */
+    val cell: Int = 0,
 )
 
 interface FolderActions {
@@ -75,7 +93,11 @@ interface FolderActions {
 
     fun sort()
 
-    fun look(rows: Boolean)
+    fun look()
+
+    fun filter(text: String?) {}
+
+    fun menu(item: Item) {}
 
     fun extract()
 }
@@ -100,30 +122,41 @@ fun FolderScreen(
     val touch = { item: Item, from: Rect? -> if (choosing) actions.choose(item) else actions.open(item, from) }
     // The buttons only see the list. A panel that saw itself would never finish drawing.
     val list = rememberBehind()
+    if (view.look == View.Columns && view.above.isNotEmpty() && view.filter == null) return ColumnsScreen(view, actions, edges)
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Fixed(view.wide), Modifier.fillMaxSize().seenBy(list), state, contentPadding = PaddingValues(bottom = edges.calculateBottomPadding())) {
             whole("head") { Head(view, folders.size, files, actions, edges) }
             when {
                 view.problem != null -> whole("problem") { Note(view.problem) }
                 items == null -> whole("wait") { Row(Modifier.fillMaxWidth().padding(56.dp), Arrangement.Center) { Melting(60.dp) } }
-                items.isEmpty() -> whole("empty") { Note("Nothing in here yet") }
+                items.isEmpty() -> whole("empty") { Note(if (view.filter.isNullOrBlank()) "Nothing in here yet" else "No name here has this in it") }
             }
-            if (view.rows) {
-                items(folders + files, key = { it.path }, span = { GridItemSpan(if (view.wide > 5) maxLineSpan / 2 else maxLineSpan) }) { item ->
-                    val spot = remember { Spot() }
-                    ItemRow(item, noteOf(item), Modifier.press(depth = 0.98f, onLong = { actions.choose(item) }) { touch(item, spot.rect) }.spot(spot).animateItem().padding(horizontal = 20.dp), if (choosing) item.path in view.chosen else null)
+            val flat = view.look != View.Tiles
+            for ((title, all) in view.groups ?: listOf("" to (folders + files))) {
+                if (title.isNotEmpty()) whole("g$title") { Title(title, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp)) }
+                if (flat) {
+                    val small = view.look == View.Compact
+                    val half = view.wide > 5 || (small && view.wide > 2)
+                    items(all, key = { it.path }, span = { GridItemSpan(if (half) maxLineSpan / 2 else maxLineSpan) }) { item ->
+                        val spot = remember { Spot() }
+                        val touched = Modifier.press(depth = 0.98f, onLong = { actions.choose(item) }) { touch(item, spot.rect) }.spot(spot).animateItem()
+                        if (small) SmallRow(item, touched, if (choosing) item.path in view.chosen else null) else ItemRow(item, noteOf(item, view.mixed), touched.padding(horizontal = 20.dp), if (choosing) item.path in view.chosen else null, end = { Dots(LocalApp.current, item.path) })
+                    }
+                } else {
+                    val inside = if (view.groups == null) folders else all.filter { it.dir }
+                    val rest = if (view.groups == null) files else all.filter { !it.dir }
+                    val icon = if (view.wide <= 2 && view.cell > 0) 96.dp else if (view.cell > 0) 82.dp else if (view.cell < 0) 52.dp else 68.dp
+                    items(inside, key = { it.path }) { item -> FolderCell(item, null, null, Modifier.animateItem(), if (choosing) item.path in view.chosen else null, icon, { actions.choose(item) }) { touch(item, it) } }
+                    if (inside.isNotEmpty() && rest.isNotEmpty()) whole("between$title") { Gap(8.dp) }
+                    items(rest, key = { it.path }) { item -> FileCell(item, gallery, if (choosing) item.path in view.chosen else null, Modifier.animateItem(), { actions.choose(item) }) { touch(item, it) } }
                 }
-            } else {
-                items(folders, key = { it.path }) { item -> FolderCell(item, null, null, Modifier.animateItem(), if (choosing) item.path in view.chosen else null, { actions.choose(item) }) { touch(item, it) } }
-                if (folders.isNotEmpty() && files.isNotEmpty()) whole("between") { Gap(8.dp) }
-                items(files, key = { it.path }) { item -> FileCell(item, gallery, if (choosing) item.path in view.chosen else null, Modifier.animateItem(), { actions.choose(item) }) { touch(item, it) } }
             }
         }
         CompositionLocalProvider(LocalBehind provides list) { TopButtons(view, far, actions, Modifier.padding(top = edges.calculateTopPadding())) }
     }
 }
 
-private fun noteOf(item: Item) = if (item.dir) dateText(item.modified).ifEmpty { "Folder" } else listOf(sizeText(item.size), dateText(item.modified)).filter { it.isNotEmpty() }.joinToString(", ")
+private fun noteOf(item: Item, place: Boolean = false) = if (place) listOf(item.file.parentFile?.name.orEmpty(), sizeText(item.size)).filter { it.isNotEmpty() }.joinToString(", ") else if (item.dir) dateText(item.modified).ifEmpty { "Folder" } else listOf(sizeText(item.size), dateText(item.modified)).filter { it.isNotEmpty() }.joinToString(", ")
 
 @Composable
 private fun TopButtons(
@@ -138,7 +171,7 @@ private fun TopButtons(
             Box(Modifier.frosted(androidx.compose.foundation.shape.CircleShape).padding(horizontal = 18.dp, vertical = 11.dp)) { Words(view.title, 15.sp, FontWeight.SemiBold, lines = 1) }
         }
     }
-    if (view.canChange || view.archive) RoundButton(Sign.More, "More", frosted = true) { actions.more() }
+    RoundButton(Sign.More, "More", frosted = true) { actions.more() }
 }
 
 @Composable
@@ -182,7 +215,11 @@ private fun Head(
                 }
                 Box(Modifier.weight(1f))
             }
-            Box(Modifier.press("Change the view") { actions.look(!view.rows) }.padding(10.dp)) { SignIcon(if (view.rows) Sign.Tiles else Sign.Rows, 22.dp) }
+            if (!view.archive) Box(Modifier.press("Filter by name") { actions.filter(if (view.filter == null) "" else null) }.padding(10.dp)) { SignIcon(Sign.Filter, 22.dp) }
+            Box(Modifier.press("Change the view") { actions.look() }.padding(10.dp)) { SignIcon(signOf(view.look), 22.dp) }
+        }
+        if (view.filter != null) {
+            Input(view.filter, "Part of the name, or *.jpg", Modifier.padding(end = 8.dp, top = 2.dp), focus = view.filter.isEmpty(), sign = Sign.Filter, end = { Box(Modifier.press("Close") { actions.filter(null) }.padding(12.dp)) { SignIcon(Sign.Close, 18.dp) } }) { actions.filter(it) }
         }
     }
 }
@@ -212,8 +249,77 @@ private fun FileCell(
                 if (gallery) 18.dp else 20.dp,
                 big = true,
             )
+            Dots(LocalApp.current, item.path, Modifier.align(Alignment.BottomStart).padding(7.dp))
             if (chosen != null) Tick(chosen, Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
         if (!gallery) Words(item.name, 13.sp, FontWeight.Medium, lines = 2, align = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
     }
+}
+
+fun signOf(view: View): Sign =
+    when (view) {
+        View.Tiles -> Sign.Tiles
+        View.Rows -> Sign.Rows
+        View.Compact -> Sign.Small
+        View.Columns -> Sign.Columns
+    }
+
+/** A line in a compact list. */
+@Composable
+private fun SmallRow(
+    item: Item,
+    modifier: Modifier,
+    chosen: Boolean?,
+) = Row(modifier.fillMaxWidth().height(46.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    if (item.dir) FolderIcon(tintFor(item), null, 28.dp) else Picture(item, Modifier.size(30.dp), 9.dp)
+    Words(item.name, 14.sp, FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f))
+    Dots(LocalApp.current, item.path)
+    if (chosen != null) Tick(chosen)
+}
+
+/** The folders from the drive down, each in a column of its own. For wide screens. */
+@Composable
+private fun ColumnsScreen(
+    view: FolderView,
+    actions: FolderActions,
+    edges: PaddingValues,
+) = Column(Modifier.fillMaxSize().padding(top = edges.calculateTopPadding())) {
+    TopLine(view.title, { actions.back() }) {
+        RoundButton(Sign.Columns, "Change the view") { actions.look() }
+        RoundButton(Sign.More, "More") { actions.more() }
+    }
+    val far = androidx.compose.foundation.rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(view.above.size, far.maxValue) { far.animateScrollTo(far.maxValue) }
+    Row(Modifier.weight(1f).horizontalScroll(far).padding(horizontal = 12.dp)) {
+        view.above.forEachIndexed { i, folder ->
+            val last = i == view.above.lastIndex
+            val next = view.above.getOrNull(i + 1)
+            val rows = if (last) view.items else rememberListing(folder)
+            LazyColumn(Modifier.width(280.dp).fillMaxHeight().padding(horizontal = 4.dp).pane(RoundedCornerShape(24.dp), 0.07f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                if (rows == null) item { Row(Modifier.fillMaxWidth().padding(30.dp), Arrangement.Center) { Melting(40.dp) } }
+                items(rows.orEmpty(), key = { it.path }) { item ->
+                    val on = item.path == next?.path
+                    val chosen = if (view.chosen.isNotEmpty() && last) item.path in view.chosen else null
+                    Row(
+                        Modifier.padding(horizontal = 6.dp).then(if (on) Modifier.pane(RoundedCornerShape(15.dp), 0.2f) else Modifier).press(depth = 0.98f, onLong = { if (last) actions.choose(item) }) { if (chosen != null) actions.choose(item) else actions.open(item, null) }.fillMaxWidth().height(48.dp).padding(horizontal = 10.dp),
+                        Arrangement.spacedBy(11.dp),
+                        Alignment.CenterVertically,
+                    ) {
+                        if (item.dir) FolderIcon(tintFor(item), null, 30.dp) else Picture(item, Modifier.size(32.dp), 10.dp)
+                        Words(item.name, 14.sp, FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f))
+                        if (chosen != null) Tick(chosen) else if (item.dir) SignIcon(Sign.Next, 14.dp, Soft)
+                    }
+                }
+            }
+        }
+    }
+    Gap(edges.calculateBottomPadding())
+}
+
+@Composable
+fun rememberListing(folder: Item): List<Item>? {
+    val app = LocalApp.current
+    return androidx.compose.runtime.produceState<List<Item>?>(null, folder.path, app?.order, app?.hidden) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.File(folder.path).listFiles().orEmpty().filter { app?.hidden == true || !it.isHidden }.map { it.item() }.sortedAs(app?.order ?: com.blackshadowde.foldo.data.Order.Name) }
+    }.value
 }

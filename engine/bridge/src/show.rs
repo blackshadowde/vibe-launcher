@@ -4,7 +4,7 @@
 //! What is in a file, in a form the app can put on the screen. A file that was opened keeps a number until it is
 //! closed, and is given out in pieces: nobody waits for the end of a long book.
 
-use crate::files::{gone, utf16};
+use crate::files::gone;
 use crate::{Job, path, shown, text};
 use anyhow::{Context, Result, anyhow, bail};
 use obsidra_core::about::{self, Tone, Value as Fact};
@@ -473,7 +473,10 @@ fn pixels(file: &Path) -> Result<retouch::Pixels> {
 
 pub fn run(_: &Job, what: &str, v: &Value) -> Result<Option<Value>> {
     Ok(Some(match what {
-        "show" => show(&path(v, "file")?)?,
+        "show" => match v["length"].as_u64() {
+            Some(length) => read_letter(&path(v, "file")?, Some((v["from"].as_u64().unwrap_or(0), length)))?,
+            None => show(&path(v, "file")?)?,
+        },
         "close" => {
             all().lock().unwrap_or_else(|e| e.into_inner()).remove(&v["open"].as_u64().unwrap_or(0));
             json!({})
@@ -676,9 +679,4 @@ pub fn bytes(what: &str, v: &Value) -> Result<Vec<u8>> {
         }
         other => bail!("The engine can't do {other}"),
     })
-}
-
-#[allow(dead_code)]
-fn places(text: &str) -> usize {
-    utf16(text, text.len())
 }

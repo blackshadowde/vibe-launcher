@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.os.Environment
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,25 +18,39 @@ import androidx.compose.ui.geometry.Rect
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.blackshadowde.foldo.data.Drive
+import com.blackshadowde.foldo.data.GroupBy
 import com.blackshadowde.foldo.data.Item
 import com.blackshadowde.foldo.data.Kind
+import com.blackshadowde.foldo.data.Mark
+import com.blackshadowde.foldo.data.Marks
 import com.blackshadowde.foldo.data.Order
 import com.blackshadowde.foldo.data.Places
 import com.blackshadowde.foldo.data.Prefs
+import com.blackshadowde.foldo.data.Server
 import com.blackshadowde.foldo.data.Shares
 import com.blackshadowde.foldo.data.Thumbs
+import com.blackshadowde.foldo.data.Tint
 import com.blackshadowde.foldo.data.Trash
+import com.blackshadowde.foldo.data.View
 import com.blackshadowde.foldo.data.countText
 import com.blackshadowde.foldo.data.freeName
 import com.blackshadowde.foldo.data.item
+import com.blackshadowde.foldo.data.matches
 import com.blackshadowde.foldo.data.mimeOf
 import com.blackshadowde.foldo.data.nameProblem
+import com.blackshadowde.foldo.data.download
 import com.blackshadowde.foldo.data.sortedAs
+import com.blackshadowde.foldo.data.upload
+import com.blackshadowde.foldo.data.written
 import com.blackshadowde.foldo.engine.Engine
 import com.blackshadowde.foldo.engine.Job
 import com.blackshadowde.foldo.engine.Locked
 import com.blackshadowde.foldo.engine.json
 import com.blackshadowde.foldo.engine.objects
+import com.blackshadowde.foldo.engine.strings
+import com.blackshadowde.foldo.engine.words
+import com.blackshadowde.foldo.ui.ConflictSheet
+import com.blackshadowde.foldo.ui.PackSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +101,86 @@ sealed interface Page {
     ) : Page
 
     data object Copying : Page
+
+    /** One file, shown by the app itself. [letter]: which one of a mailbox. */
+    data class Show(
+        val item: Item,
+        val letter: Pair<Long, Long>? = null,
+    ) : Page
+
+    /** Films and songs. */
+    data class Play(
+        val items: List<Item>,
+        val at: Int,
+    ) : Page
+
+    /** New names for many. */
+    data class Names(
+        val items: List<Item>,
+    ) : Page
+
+    /** Two folders beside each other. */
+    data class Compare(
+        val left: String,
+        val right: String,
+    ) : Page
+
+    /** Two files, line by line or picture by picture. */
+    data class Two(
+        val left: Item,
+        val right: Item,
+    ) : Page
+
+    /** What takes the room in a folder. */
+    data class Map(
+        val path: String,
+    ) : Page
+
+    /** Everything below a folder in one list. */
+    data class Below(
+        val path: String,
+    ) : Page
+
+    /** Everything with one tag, or with stars. */
+    data class Tagged(
+        val tint: Tint?,
+    ) : Page
+
+    data object History : Page
+
+    data object Shelf : Page
+
+    /** Drawing on a photo, cutting and turning it. */
+    data class Retouch(
+        val item: Item,
+    ) : Page
+
+    /** A folder on another computer. */
+    data class Far(
+        val server: Server,
+        val path: String,
+    ) : Page
+
+    /** Sending and receiving nearby. */
+    data class Near(
+        val items: List<Item>,
+    ) : Page
 }
+
+/** A tab: pages that were opened one out of the other. */
+class Side(
+    val id: Int,
+    first: Open,
+) {
+    val stack = mutableStateListOf(first)
+}
+
+/** What is said at the bottom, and what can be done about it. */
+class Said(
+    val text: String,
+    val button: String? = null,
+    val action: () -> Unit = {},
+)
 
 /** A page that is open, and where it grew from. */
 class Open(
@@ -96,6 +190,9 @@ class Open(
 ) {
     var items by mutableStateOf<List<Item>?>(null)
     var problem by mutableStateOf<String?>(null)
+
+    /** Only what has these letters in its name; null while nobody filters. */
+    var filter by mutableStateOf<String?>(null)
 }
 
 /** A folder on the first page. */
@@ -126,7 +223,13 @@ sealed interface Ask {
         val title: String,
         val text: String,
         val button: String,
+        val onNo: () -> Unit = {},
         val onDone: () -> Unit,
+    ) : Ask
+
+    /** A sheet with a look of its own. */
+    class Sheet(
+        val content: @Composable (close: () -> Unit) -> Unit,
     ) : Ask
 
     data class Password(
@@ -150,7 +253,9 @@ class AppState(
     val thumbs = Thumbs(context)
     private val places = Places(context)
     private val trash = Trash { drives.map { it.path } }
-    val work: Work = Work(scope, ::say, ::unlockFor, ::busy)
+    val marks = Marks(context)
+    val past = Past()
+    val work: Work = Work(scope, ::say, ::unlockFor, ::busy) { did(it) }
 
     var allowed by mutableStateOf(false)
         private set
@@ -164,19 +269,44 @@ class AppState(
         private set
 
     private var ids = 1
-    val stack = mutableStateListOf(Open(0, Page.Home, null))
+
+    /** The tabs, and the one that is used. */
+    val sides = mutableStateListOf(Side(0, Open(0, Page.Home, null)))
+    var at by mutableStateOf(0)
+        private set
+
+    /** With two tabs beside each other: the one on the left and the one on the right. */
+    var pair by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    val stack get() = sides[at.coerceIn(0, sides.lastIndex)].stack
     val top: Open get() = stack.last()
 
     var chosen by mutableStateOf<Map<String, Item>>(emptyMap())
     var held by mutableStateOf<Held?>(null)
     var ask by mutableStateOf<Ask?>(null)
-    var message by mutableStateOf<String?>(null)
+    var message by mutableStateOf<Said?>(null)
         private set
     private var messages = 0
 
     var order by mutableStateOf(prefs.order)
         private set
-    var rows by mutableStateOf(prefs.rows)
+    var view by mutableStateOf(prefs.view)
+        private set
+    var size by mutableStateOf(prefs.size)
+        private set
+    var groupBy by mutableStateOf(prefs.groupBy)
+        private set
+    var searches by mutableStateOf(prefs.searches)
+        private set
+
+    /** Collected from different folders. */
+    var shelf by mutableStateOf<List<Item>>(emptyList())
+
+    /** The photos of a page follow each other by themselves. */
+    var slides by mutableStateOf(false)
+
+    /** Counts changes of tags, so that lists show them. */
+    var noted by mutableStateOf(0)
         private set
     var hidden by mutableStateOf(prefs.hidden)
         private set
@@ -195,7 +325,8 @@ class AppState(
         scope.launch {
             val found = withContext(Dispatchers.IO) { places.drives() }
             drives = found
-            load(top)
+            for (side in sides) load(side.stack.last())
+            shelf = withContext(Dispatchers.IO) { shelf.filter { it.file.exists() } }
             val own = main ?: return@launch
             cards = withContext(Dispatchers.IO) { cardsOf(own.path) }
             recent = withContext(Dispatchers.IO) { runCatching { places.recent() }.getOrDefault(emptyList()) }
@@ -232,6 +363,8 @@ class AppState(
                             is Page.Group -> places.all(page.kind).sortedAs(order)
                             is Page.Packed ->
                                 Engine.run("entries", "file" to page.archive.path, "inner" to page.inner).optJSONArray("entries").objects().map { it.item(inside = true) }.sortedAs(Order.Name)
+                            is Page.Below -> Engine.run("below", "root" to page.path, "hidden" to hidden).optJSONArray("entries").objects().map { it.item() }.sortedAs(order)
+                            is Page.Tagged -> marks.every().filter { (_, m) -> if (page.tint == null) m.stars > 0 else page.tint in m.tints }.keys.map { File(it) }.filter { it.exists() }.map { it.item() }.sortedAs(order)
                             else -> open.items.orEmpty()
                         }
                     }
@@ -260,6 +393,67 @@ class AppState(
         load(open)
     }
 
+    // ---- tabs
+
+    fun newTab(
+        page: Page,
+        beside: Boolean = false,
+    ) {
+        chosen = emptyMap()
+        val first = Open(ids++, Page.Home, null)
+        val side = Side(ids++, first)
+        val old = at
+        sides += side
+        at = sides.lastIndex
+        if (page != Page.Home) go(page) else load(first)
+        if (beside) pair = old to at
+    }
+
+    fun toTab(which: Int) {
+        if (which == at || which !in sides.indices) return
+        chosen = emptyMap()
+        if (pair != null && pair?.first != which && pair?.second != which) pair = null
+        at = which
+        load(top)
+    }
+
+    /** One of the two sides was touched. */
+    fun use(which: Int) {
+        if (which == at || which !in sides.indices) return
+        chosen = emptyMap()
+        at = which
+    }
+
+    fun closeTab(which: Int) {
+        if (sides.size < 2 || which !in sides.indices) return
+        chosen = emptyMap()
+        pair = null
+        sides.removeAt(which)
+        at = (if (at > which || at > sides.lastIndex) at - 1 else at).coerceIn(0, sides.lastIndex)
+        load(top)
+    }
+
+    fun split(on: Boolean) {
+        if (!on) {
+            pair = null
+        } else if (sides.size > 1) {
+            pair = at to if (at == 0) 1 else at - 1
+        } else {
+            newTab((top.page as? Page.Folder) ?: Page.Home, beside = true)
+        }
+    }
+
+    /** The folder on the other side. */
+    val across: String? get() = pair?.let { (a, b) -> (sides.getOrNull(if (at == a) b else a)?.stack?.last()?.page as? Page.Folder)?.path }
+
+    /** Copies or moves what is chosen to the other side. */
+    fun sendAcross(move: Boolean) {
+        val to = across ?: return
+        val items = chosen.values.toList()
+        chosen = emptyMap()
+        transfer(items, to, move)
+    }
+
     /** One of the main pages: everything else is closed. */
     fun switchTo(page: Page) {
         if (top.page == page) return
@@ -273,6 +467,8 @@ class AppState(
         when {
             ask != null -> ask = null
             chosen.isNotEmpty() -> chosen = emptyMap()
+            slides -> slides = false
+            top.filter != null -> top.filter = null
             stack.size > 1 -> {
                 stopSearch()
                 stack.removeAt(stack.lastIndex)
@@ -298,8 +494,23 @@ class AppState(
                 val photos = near.filter { it.kind == Kind.Photo }.ifEmpty { listOf(item) }
                 go(Page.Look(photos, photos.indexOfFirst { it.path == item.path }.coerceAtLeast(0)), from)
             }
+            item.kind == Kind.Video || item.kind == Kind.Music -> {
+                val same = near.filter { it.kind == item.kind }.ifEmpty { listOf(item) }
+                go(Page.Play(same, same.indexOfFirst { it.path == item.path }.coerceAtLeast(0)), from)
+            }
+            item.extension in COMICS -> openComic(item)
             item.kind == Kind.Archive -> go(Page.Packed(item, ""), from)
-            else -> openOutside(item)
+            else -> go(Page.Show(item), from)
+        }
+    }
+
+    /** The pages of a comic are pictures in an archive. */
+    private fun openComic(item: Item) {
+        val to = File(context.cacheDir, "opened/${System.nanoTime()}").apply { mkdirs() }
+        work.extract(item, to.path) { made ->
+            val order = java.text.Collator.getInstance()
+            val pages = made.flatMap { File(it).walk().filter { f -> f.isFile }.map { f -> f.item() }.toList() }.filter { it.kind == Kind.Photo }.sortedWith { a, b -> com.blackshadowde.foldo.data.naturally(a.path, b.path, order) }
+            if (pages.isEmpty()) go(Page.Packed(item, "")) else go(Page.Look(pages, 0))
         }
     }
 
@@ -310,6 +521,9 @@ class AppState(
         val to = File(context.cacheDir, "opened/${System.nanoTime()}").apply { mkdirs() }
         work.extract(archive, to.path, listOf(item.path.removePrefix(archive.path + "/"))) { made -> made.firstOrNull()?.let { openItem(File(it).item()) } }
     }
+
+    /** A place for something that is only opened, which nobody sees and which is empty after the next start. */
+    fun opened(name: String): File = File(context.cacheDir, "opened/${System.nanoTime()}").apply { mkdirs() }.resolve(name.replace('/', '_').ifBlank { "file" })
 
     private fun share(item: Item) = FileProvider.getUriForFile(context, "${context.packageName}.files", item.file)
 
@@ -322,6 +536,28 @@ class AppState(
             context.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             say("No app here opens ${if (item.extension.isEmpty()) "this file" else ".${item.extension} files"}")
+        }
+    }
+
+    /** Shows a page with photos again, after one of them was changed. */
+    fun fresh(page: Page.Look) {
+        val at = stack.indexOfFirst { it.page === page }
+        if (at < 0) return
+        val now = page.photos.map { if (it.file.exists()) it.file.item() else it }
+        stack[at] = Open(ids++, Page.Look(now, page.at), null)
+    }
+
+    /** As wallpaper, or as the photo of a contact: the phone knows which apps can do that. */
+    fun useAs(item: Item) {
+        val intent = Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(share(item), mimeOf(item.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    fun openLink(link: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: ActivityNotFoundException) {
+            copyText(link, "No app here opens this link. It was copied.")
         }
     }
 
@@ -345,8 +581,26 @@ class AppState(
     }
 
     fun chooseAll() {
-        val all = top.items.orEmpty()
+        val all = shown(top)
         chosen = if (chosen.size == all.size) emptyMap() else all.associateBy { it.path }
+    }
+
+    /** Turns the choice around. */
+    fun chooseOthers() {
+        chosen = shown(top).filter { it.path !in chosen }.associateBy { it.path }
+    }
+
+    fun chooseWhere(which: (Item) -> Boolean) {
+        val hit = shown(top).filter(which)
+        chosen = chosen + hit.associateBy { it.path }
+        if (hit.isEmpty()) say("Nothing here fits")
+    }
+
+    /** What is on the page once it is filtered. */
+    fun shown(open: Open): List<Item> {
+        val all = open.items.orEmpty()
+        val words = open.filter?.trim().orEmpty()
+        return if (words.isEmpty()) all else all.filter { matches(words, it.name) }
     }
 
     fun hold(move: Boolean) {
@@ -357,18 +611,127 @@ class AppState(
     fun put(folder: String) {
         val what = held ?: return
         held = null
-        work.copy(what.items, folder, what.move) { changed(it + if (what.move) what.items.map { i -> i.path } else emptyList()) }
+        transfer(what.items, folder, what.move)
+    }
+
+    private fun transfer(
+        items: List<Item>,
+        folder: String,
+        move: Boolean,
+    ) {
+        val begin = { taken: String ->
+            work.copy(items, folder, move, taken) { made ->
+                if (move) items.forEach { if (File(folder, it.name).exists() && !it.file.exists()) marks.moved(it.path, "$folder/${it.name}") }
+                changed(made + if (move) items.map { i -> i.path } else emptyList())
+            }
+        }
+        val twice = items.filter { it.file.parent != folder && File(folder, it.name).exists() }
+        if (twice.isEmpty()) return begin("both")
+        ask =
+            Ask.Sheet { close ->
+                ConflictSheet(twice, File(folder).name, close) {
+                    close()
+                    begin(it)
+                }
+            }
     }
 
     // ---- changing
 
     fun newFolder(folder: String) {
         val dir = File(folder)
+        ask = Ask.Name("New folder", "", "Create", { nameProblem(it.trim(), dir) }) { name -> change("newFolder", "path" to File(dir, name.trim()).path) }
+    }
+
+    fun newFile(folder: String) {
+        val dir = File(folder)
         ask =
-            Ask.Name("New folder", "", "Create", { nameProblem(it.trim(), dir) }) { name ->
-                val made = File(dir, name.trim())
-                if (made.mkdir()) changed(listOf(made.path)) else say("The folder couldn't be created here")
+            Ask.Name("New text file", "Notes.txt", "Create", { nameProblem(it.trim(), dir) }) { name ->
+                val file = File(dir, name.trim())
+                change("newFile", "path" to file.path, "text" to "") { if (file.exists()) go(Page.Show(file.item())) }
             }
+    }
+
+    /** Lets the engine change something, remembers how to turn it around, and shows what is new. */
+    fun change(
+        what: String,
+        vararg args: Pair<String, Any?>,
+        then: (List<String>) -> Unit = {},
+    ) {
+        scope.launch {
+            try {
+                val got = Engine.run(what, *args)
+                val failed = got.optJSONArray("failed").objects()
+                if (failed.isNotEmpty()) say("${File(failed[0].getString("path")).name}: ${failed[0].getString("why")}")
+                got.words("undo")?.let { did(Change(got.words("label") ?: "Change", it), quiet = failed.isNotEmpty() || what.startsWith("new")) }
+                val made = got.optJSONArray("made").strings()
+                changed(made)
+                then(made)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(e.words())
+            }
+        }
+    }
+
+    // ---- taking back
+
+    private fun did(
+        change: Change,
+        quiet: Boolean = false,
+    ) {
+        past.add(change)
+        if (!quiet) say(Said(change.label, "Undo") { undo(change) })
+    }
+
+    fun undo(change: Change? = past.done.lastOrNull()) = turn(change, past.done, past.undone)
+
+    fun redo(change: Change? = past.undone.lastOrNull()) = turn(change, past.undone, past.done)
+
+    private fun turn(
+        change: Change?,
+        from: MutableList<Change>,
+        to: MutableList<Change>,
+    ) {
+        if (change == null || past.busy || change !in from) return
+        past.busy = true
+        chosen = emptyMap()
+        scope.launch {
+            try {
+                from -= change
+                if (change.steps != null) {
+                    val got = Engine.run("undo", "undo" to change.steps)
+                    val failed = got.optJSONArray("failed").objects()
+                    got.words("undo")?.let { to += Change(change.label, it) }
+                    say(if (failed.isEmpty()) if (from === past.done) "Taken back" else "Done again" else "${File(failed[0].getString("path")).name}: ${failed[0].getString("why")}")
+                    follow(got.words("undo"))
+                } else {
+                    val there = withContext(Dispatchers.IO) { change.thrown.filter { File(it).exists() } }
+                    if (there.size == change.thrown.size) {
+                        withContext(Dispatchers.IO) { trash.throwAway(there) }
+                        say("Done again")
+                    } else {
+                        withContext(Dispatchers.IO) { trash.restore(trash.last(change.thrown)) }
+                        say("${countText(change.thrown.size, "item")} back in place")
+                    }
+                    to += Change(change.label, thrown = change.thrown)
+                }
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(e.words())
+            } finally {
+                past.busy = false
+            }
+        }
+    }
+
+    /** Tags follow what was moved. The steps say from where to where. */
+    private fun follow(steps: String?) {
+        val all = runCatching { org.json.JSONObject(steps ?: return).optJSONArray("steps").objects() }.getOrDefault(emptyList())
+        for (one in all) one.optJSONObject("Moved")?.let { marks.moved(android.net.Uri.decode(it.getString("from")), android.net.Uri.decode(it.getString("to"))) }
     }
 
     fun rename(item: Item) {
@@ -378,8 +741,65 @@ class AppState(
                 val to = File(dir, name.trim())
                 chosen = emptyMap()
                 if (to.path == item.path) return@Name
-                if (item.file.renameTo(to)) changed(listOf(item.path, to.path)) else say("It couldn't be renamed")
+                renameAll(listOf(item.path to to.path))
             }
+    }
+
+    /** Old and new places of files. */
+    fun renameAll(
+        pairs: List<Pair<String, String>>,
+        sort: Boolean = false,
+    ) {
+        chosen = emptyMap()
+        val given = org.json.JSONArray(pairs.map { org.json.JSONArray(listOf(it.first, it.second)) })
+        scope.launch {
+            try {
+                val got = Engine.run(if (sort) "sort" else "rename", "pairs" to given)
+                val failed = got.optJSONArray("failed").objects()
+                follow(got.words("undo"))
+                got.words("undo")?.let { did(Change(got.words("label") ?: "Rename", it), quiet = failed.isNotEmpty()) }
+                if (failed.isNotEmpty()) say("${File(failed[0].getString("path")).name}: ${failed[0].getString("why")}")
+                changed(pairs.flatMap { listOf(it.first, it.second) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(e.words())
+            }
+        }
+    }
+
+    fun duplicate(items: List<Item>) {
+        chosen = emptyMap()
+        change("duplicate", "sources" to items.map { it.path })
+    }
+
+    fun mark(
+        items: List<Item>,
+        how: (Mark) -> Mark,
+    ) {
+        for (item in items) marks.set(item.path, how(marks.of(item.path)))
+        noted++
+    }
+
+    fun putOnShelf(items: List<Item>) {
+        shelf = (shelf + items).distinctBy { it.path }
+        chosen = emptyMap()
+        say(Said("${countText(shelf.size, "item")} on the shelf", "Show") { go(Page.Shelf) })
+    }
+
+    fun copyText(
+        text: String,
+        said: String = "Copied",
+    ) {
+        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Foldo", text))
+        // Newer versions of Android say so themselves.
+        if (android.os.Build.VERSION.SDK_INT < 33) say(said)
+    }
+
+    /** Searches that are kept on the search page. */
+    fun keepSearch(words: String) {
+        searches = if (words in searches) searches - words else (listOf(words) + searches).take(20)
+        prefs.searches = searches
     }
 
     fun pack(
@@ -387,14 +807,58 @@ class AppState(
         folder: String,
     ) {
         val dir = File(folder)
-        val name = freeName(File(dir, (if (items.size == 1) items[0].name.substringBeforeLast('.') else dir.name) + ".zip")).name
         ask =
-            Ask.Name("Pack ${if (items.size == 1) items[0].name else countText(items.size, "item")}", name, "Pack", { nameProblem(it.trim(), dir) }) { given ->
-                chosen = emptyMap()
-                val end = given.trim().let { if (it.endsWith(".zip", true) || it.endsWith(".7z", true)) it else "$it.zip" }
-                work.pack(items, File(dir, end).path, null) { changed(it) }
+            Ask.Sheet { close ->
+                PackSheet(items, dir, close) { file, how ->
+                    close()
+                    chosen = emptyMap()
+                    work.pack(items, file, how) { changed(it) }
+                }
             }
     }
+
+    /** Makes an archive of another kind, beside the old one. */
+    fun repack(
+        archive: Item,
+        end: String,
+    ) {
+        val to = freeName(File(archive.file.parentFile, archive.name.substringBeforeLast('.').removeSuffix(".tar") + "." + end))
+        chosen = emptyMap()
+        work.add(Task(Doing.Convert, listOf(archive), to.parent, json("file" to archive.path, "to" to to.path, "format" to end)) { changed(it) })
+    }
+
+    fun cut(
+        item: Item,
+        bytes: Long,
+    ) {
+        chosen = emptyMap()
+        work.add(Task(Doing.Split, listOf(item), item.file.parent, json("file" to item.path, "size" to bytes)) { changed(it) })
+    }
+
+    fun join(item: Item) {
+        chosen = emptyMap()
+        work.add(Task(Doing.Join, listOf(item), item.file.parent, json("file" to item.path)) { changed(it) })
+    }
+
+    fun test(archive: Item) {
+        chosen = emptyMap()
+        work.add(Task(Doing.Test, listOf(archive), null, json("file" to archive.path)) {})
+    }
+
+    /** Changes something in an archive and shows it again. */
+    fun changeArchive(
+        archive: Item,
+        vararg args: Pair<String, Any?>,
+    ) = change("changeArchive", "file" to archive.path, *args) { load(top) }
+
+    /** Copies out of an archive, into the folder that is picked. */
+    fun extractTo(
+        archive: Item,
+        folder: String,
+        members: List<String> = emptyList(),
+        ownFolder: Boolean = false,
+        broken: Boolean = false,
+    ) = work.add(Task(Doing.Extract, listOf(archive), folder, json("file" to archive.path, "to" to folder, "members" to members, "ownFolder" to ownFolder, "broken" to broken)) { changed(it) })
 
     fun extract(archive: Item) {
         val to = archive.file.parent ?: return
@@ -415,7 +879,8 @@ class AppState(
         scope.launch {
             val failed = withContext(Dispatchers.IO) { trash.throwAway(items.map { it.path }) }
             val gone = items.size - failed.size
-            if (gone > 0) say("${countText(gone, "item")} in the trash for 30 days") else say("It couldn't be moved to the trash")
+            val went = items.map { it.path } - failed.toSet()
+            if (gone > 0) did(Change("${countText(gone, "item")} in the trash for 30 days", thrown = went)) else say("It couldn't be moved to the trash")
             changed(items.map { it.path })
         }
     }
@@ -433,10 +898,23 @@ class AppState(
         load(top)
     }
 
-    fun showRows(value: Boolean) {
-        rows = value
-        prefs.rows = value
+    fun look(value: View) {
+        view = value
+        prefs.view = value
     }
+
+    /** Larger or smaller pictures. */
+    fun resize(by: Int) {
+        size = (size + by).coerceIn(-2, 3)
+        prefs.size = size
+    }
+
+    fun groupBy(value: GroupBy) {
+        groupBy = value
+        prefs.groupBy = value
+    }
+
+    fun reload() = load(top)
 
     fun showHidden(value: Boolean) {
         hidden = value
@@ -445,7 +923,7 @@ class AppState(
     }
 
     /** Lets the gallery and other apps know, and shows it here. */
-    private fun changed(paths: List<String>) {
+    fun changed(paths: List<String>) {
         if (paths.isNotEmpty()) MediaScannerConnection.scanFile(context, paths.take(500).toTypedArray(), null, null)
         found = found - Leftover.Trash
         refresh()
@@ -479,6 +957,65 @@ class AppState(
     ) {
         askPassword(task.sources[0], wrong) { work.add(task) }
     }
+
+    // ---- other computers
+
+    var servers by mutableStateOf(com.blackshadowde.foldo.data.readServers(prefs.servers))
+        private set
+    val lines =
+        Lines { server, key ->
+            scope.launch { putServer((servers.firstOrNull { it.id == server.id } ?: server).copy(known = key)) }
+        }
+    val nearby = Nearby(this, context, scope)
+
+    fun putServer(server: Server) {
+        servers = if (servers.any { it.id == server.id }) servers.map { if (it.id == server.id) server else it } else servers + server
+        prefs.servers = servers.written()
+    }
+
+    fun dropServer(server: Server) {
+        lines.drop(server.id)
+        servers = servers.filter { it.id != server.id }
+        prefs.servers = servers.written()
+        while (stack.size > 1 && (top.page as? Page.Far)?.server?.id == server.id) stack.removeAt(stack.lastIndex)
+    }
+
+    /** What is held goes to another computer. */
+    fun putFar(
+        server: Server,
+        path: String,
+    ) {
+        val what = held ?: return
+        held = null
+        work.add(
+            Task(Doing.Send, what.items, server.name, json(), own = { task ->
+                lines.with(server) { far -> far.upload(what.items.map { it.file }, path, { task.stopped }) { done, total, name -> task.show(done, total); task.show(if (total > 0) done.toFloat() / total else null) { name } } }
+                // Only what has arrived is taken away here.
+                if (what.move) trash.throwAway(what.items.map { it.path })
+                json("made" to emptyList<String>())
+            }) {
+                changed(what.items.map { it.path })
+                farChanged++
+            },
+        )
+    }
+
+    /** Counts changes on other computers, so that their lists are read again. */
+    var farChanged by mutableStateOf(0)
+
+    fun fromFar(
+        server: Server,
+        items: List<Item>,
+        folder: String,
+        then: (List<String>) -> Unit = {},
+    ) = work.add(
+        Task(Doing.Receive, items, folder, json(), own = { task ->
+            json("made" to lines.with(server) { far -> far.download(items, File(folder), { task.stopped }) { done, total, name -> task.show(done, total); task.show(if (total > 0) done.toFloat() / total else null) { name } } })
+        }) {
+            changed(it)
+            then(it)
+        },
+    )
 
     // ---- searching
 
@@ -622,11 +1159,17 @@ class AppState(
 
     // ---- telling
 
-    fun say(text: String) {
-        message = text
+    fun say(text: String) = say(Said(text))
+
+    fun quiet() {
+        message = null
+    }
+
+    fun say(said: Said) {
+        message = said
         val mine = ++messages
         scope.launch {
-            delay(3200)
+            delay(if (said.button == null) 3200 else 5500)
             if (messages == mine) message = null
         }
     }
@@ -636,3 +1179,5 @@ class AppState(
         if (!on && top.page == Page.Copying) back()
     }
 }
+
+private val COMICS = setOf("cbz", "cbr", "cb7", "cbt")

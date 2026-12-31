@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,6 +25,12 @@ internal object Native {
         what: String,
         args: String,
     ): String
+
+    @JvmStatic
+    external fun bytes(
+        what: String,
+        args: String,
+    ): ByteArray
 
     @JvmStatic
     external fun progress(id: Long): String
@@ -97,6 +104,17 @@ object Engine {
             job.forget()
         }
     }
+
+    /** Pictures and the like, which would be too large as text. */
+    suspend fun bytes(
+        what: String,
+        vararg args: Pair<String, Any?>,
+    ): ByteArray =
+        withContext(Dispatchers.IO) {
+            val all = Native.bytes(what, json(*args).toString())
+            if (all.firstOrNull() != 1.toByte()) throw EngineProblem(String(all, 1, (all.size - 1).coerceAtLeast(0)))
+            all.copyOfRange(1, all.size)
+        }
 }
 
 fun json(vararg all: Pair<String, Any?>): JSONObject =
@@ -107,3 +125,8 @@ fun json(vararg all: Pair<String, Any?>): JSONObject =
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
+
+fun JSONArray?.ints(): List<Int> = if (this == null) emptyList() else List(length()) { getInt(it) }
+
+/** A text that may be missing. */
+fun JSONObject.words(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }

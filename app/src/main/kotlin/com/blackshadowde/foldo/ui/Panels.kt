@@ -12,6 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.blackshadowde.foldo.Ask
 import com.blackshadowde.foldo.Held
 import com.blackshadowde.foldo.Page
+import com.blackshadowde.foldo.Said
 import com.blackshadowde.foldo.Task
 import com.blackshadowde.foldo.data.countText
 import com.blackshadowde.foldo.data.sizeText
@@ -79,6 +82,11 @@ data class BarView(
     val trash: Boolean = false,
     val canChange: Boolean = true,
     val single: Boolean = false,
+    /** Two folders are beside each other: things can go straight to the other one. */
+    val across: Boolean = false,
+    /** Names of the tabs, when there is more than one. */
+    val tabs: List<String> = emptyList(),
+    val tab: Int = 0,
 )
 
 interface BarActions {
@@ -110,6 +118,12 @@ interface BarActions {
     fun drop()
 
     fun restore()
+
+    fun across(move: Boolean) {}
+
+    fun toTab(which: Int) {}
+
+    fun closeTab(which: Int) {}
 }
 
 @Composable
@@ -137,8 +151,8 @@ fun FloatingBar(
                         Act(Sign.Back, "Put back", each) { actions.restore() }
                         Act(Sign.Trash, "Delete", each) { actions.trash() }
                     } else {
-                        if (view.canChange) Act(Sign.Copy, "Copy", each) { actions.copy() }
-                        if (view.canChange) Act(Sign.Move, "Move", each) { actions.move() }
+                        if (view.canChange) Act(Sign.Copy, if (view.across) "Copy over" else "Copy", each) { if (view.across) actions.across(false) else actions.copy() }
+                        if (view.canChange) Act(Sign.Move, if (view.across) "Move over" else "Move", each) { if (view.across) actions.across(true) else actions.move() }
                         Act(Sign.Share, "Share", each) { actions.share() }
                         Act(Sign.Trash, "Trash", each) { actions.trash() }
                         if (view.canChange) Act(Sign.More, "More", each) { actions.more() }
@@ -157,8 +171,25 @@ fun FloatingBar(
             }
             else -> {
                 if (view.task != null) Mini(view.task, view.waiting, actions)
+                if (view.tabs.size > 1) TabRow(view, actions)
                 Row { for ((sign, name, page) in Mains) Act(sign, name, Modifier.weight(1f), view.page == page) { actions.switchTo(page) } }
             }
+        }
+    }
+}
+
+/** The tabs. Only there when there is more than one. */
+@Composable
+fun TabRow(
+    view: BarView,
+    actions: BarActions,
+    modifier: Modifier = Modifier,
+) = Row(modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), Arrangement.spacedBy(6.dp)) {
+    view.tabs.forEachIndexed { i, name ->
+        val on = i == view.tab
+        Row(Modifier.press { actions.toTab(i) }.height(38.dp).then(if (on) Modifier.pane(RoundedCornerShape(19.dp), 0.22f) else Modifier).padding(start = 14.dp, end = if (on) 4.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Words(name, 14.sp, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) White else Soft, lines = 1, modifier = Modifier.widthIn(max = 130.dp))
+            if (on) Box(Modifier.press("Close this tab") { actions.closeTab(i) }.padding(9.dp)) { SignIcon(Sign.Close, 14.dp) }
         }
     }
 }
@@ -261,6 +292,8 @@ class Choice(
     val sign: Sign,
     val text: String,
     val on: Boolean = false,
+    /** Leads to another menu. */
+    val more: Boolean = false,
     val action: () -> Unit,
 )
 
@@ -301,7 +334,7 @@ fun MenuSheet(
     AnimatedVisibility(menu != null, enter = fadeIn() + slideInVertically(spring(0.8f, 500f)) { it / 6 }, exit = fadeOut() + slideOutVertically { it / 8 }) {
         val shown = last ?: return@AnimatedVisibility
         Sheet(onClose, edges) {
-            Column {
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                 Words(shown.title, 18.sp, FontWeight.ExtraBold, lines = 1, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
                 for (choice in shown.choices) {
                     Row(
@@ -317,6 +350,7 @@ fun MenuSheet(
                     ) {
                         SignIcon(choice.sign, 22.dp)
                         Words(choice.text, 16.sp, lines = 1, modifier = Modifier.weight(1f))
+                        if (choice.more) SignIcon(Sign.Next, 16.dp, Soft)
                         if (choice.on) SignIcon(Sign.Check, 20.dp, LocalTones.current.accent)
                     }
                 }
@@ -335,6 +369,7 @@ fun AskSheet(
     BackHandler(onBack = onClose)
     Sheet(onClose, edges) {
         when (ask) {
+            is Ask.Sheet -> Column(Modifier.verticalScroll(rememberScrollState())) { ask.content(onClose) }
             is Ask.Name -> Field(ask.title, ask.old, ask.button, ask.problem, false, onClose, ask.onDone)
             is Ask.Password -> Field(if (ask.wrong) "That password is wrong" else "Password for ${ask.name}", "", "Open", { if (it.isEmpty()) "" else null }, true, onClose, ask.onDone)
             is Ask.Sure ->
@@ -342,7 +377,10 @@ fun AskSheet(
                     Words(ask.title, 20.sp, FontWeight.ExtraBold)
                     Words(ask.text, 15.sp, color = Soft, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WideButton("Cancel", Modifier.weight(1f), strong = false, onClick = onClose)
+                        WideButton("Cancel", Modifier.weight(1f), strong = false) {
+                            onClose()
+                            ask.onNo()
+                        }
                         WideButton(ask.button, Modifier.weight(1f)) {
                             onClose()
                             ask.onDone()
@@ -404,13 +442,31 @@ private fun Field(
 
 @Composable
 fun Message(
-    text: String?,
+    said: Said?,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit = {},
 ) {
-    var last by remember { mutableStateOf(text) }
-    if (text != null) last = text
-    AnimatedVisibility(text != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
-        Box(Modifier.padding(horizontal = 24.dp).frosted(RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 12.dp)) { Words(last.orEmpty(), 14.sp, FontWeight.SemiBold, lines = 3, align = TextAlign.Center) }
+    var last by remember { mutableStateOf(said) }
+    if (said != null) last = said
+    AnimatedVisibility(said != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
+        val shown = last ?: return@AnimatedVisibility
+        Row(Modifier.padding(horizontal = 24.dp).frosted(RoundedCornerShape(22.dp)).padding(start = 20.dp, end = if (shown.button == null) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Words(shown.text, 14.sp, FontWeight.SemiBold, lines = 3, align = if (shown.button == null) TextAlign.Center else TextAlign.Unspecified, modifier = Modifier.weight(1f, fill = false).padding(vertical = 13.dp))
+            if (shown.button != null) {
+                Words(
+                    shown.button,
+                    14.sp,
+                    FontWeight.ExtraBold,
+                    LocalTones.current.accent,
+                    modifier =
+                        Modifier
+                            .press {
+                                onClose()
+                                shown.action()
+                            }.padding(horizontal = 14.dp, vertical = 13.dp),
+                )
+            }
+        }
     }
 }
 
@@ -427,6 +483,6 @@ fun WelcomeScreen(
         FolderIcon(Teal, null, 74.dp)
     }
     Words("Foldo", 40.sp, FontWeight.ExtraBold, modifier = Modifier.padding(top = 30.dp))
-    Words("Your files, tidy and easy to find. To show and change them, Foldo needs access to all files. It has no access to the internet.", 16.sp, color = Soft, align = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp).widthIn(max = 420.dp))
+    Words("Your files, tidy and easy to find. To show and change them, Foldo needs access to all files. Nothing leaves your device unless you send it.", 16.sp, color = Soft, align = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp).widthIn(max = 420.dp))
     WideButton("Allow access", onClick = onAllow)
 }

@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,10 +29,13 @@ import com.blackshadowde.foldo.data.Drive
 import com.blackshadowde.foldo.data.Item
 import com.blackshadowde.foldo.data.Shares
 import com.blackshadowde.foldo.data.Thumbs
+import com.blackshadowde.foldo.data.View
+import com.blackshadowde.foldo.data.grouped
 import com.blackshadowde.foldo.engine.json
 import com.blackshadowde.foldo.ui.AskSheet
 import com.blackshadowde.foldo.ui.BarActions
 import com.blackshadowde.foldo.ui.BarView
+import com.blackshadowde.foldo.ui.Blocks
 import com.blackshadowde.foldo.ui.Choice
 import com.blackshadowde.foldo.ui.CleanScreen
 import com.blackshadowde.foldo.ui.CopyingScreen
@@ -169,9 +173,9 @@ class ScreensTest {
 
     @Test fun folderMixed() = shoot("folder-mixed", tonesFor("alpine"), BarView(Page.Folder("/s"), chosen = 2, chosenBytes = 7_500_000)) { FolderScreen(FolderView("Documents", mixed, chosen = setOf(mixed[2].path, mixed[4].path), order = "Newest"), NoFolder, PaddingValues(top = 30.dp, bottom = 170.dp)) }
 
-    @Test fun folderRows() = shoot("folder-rows", tonesFor("forest"), BarView(Page.Folder("/s"), held = Held(photos.take(3), false), canPut = true)) { FolderScreen(FolderView("Documents", mixed, rows = true, order = "Name"), NoFolder, edges) }
+    @Test fun folderRows() = shoot("folder-rows", tonesFor("forest"), BarView(Page.Folder("/s"), held = Held(photos.take(3), false), canPut = true)) { FolderScreen(FolderView("Documents", mixed, look = View.Rows, order = "Name"), NoFolder, edges) }
 
-    @Test fun archive() = shoot("archive", tonesFor("dune"), BarView(Page.Home)) { FolderScreen(FolderView("Backup.zip", mixed.map { it.copy(inside = true) }, rows = true, archive = true, canChange = false), NoFolder, edges) }
+    @Test fun archive() = shoot("archive", tonesFor("dune"), BarView(Page.Home)) { FolderScreen(FolderView("Backup.zip", mixed.map { it.copy(inside = true) }, look = View.Rows, archive = true, canChange = false), NoFolder, edges) }
 
     @Test fun search() = shoot("search", tonesFor("meadow"), BarView(Page.Search)) { SearchScreen("invoice", true, true, listOf(thing("Studio agreement.docx").copy(line = "Send each invoice within 14 days"), thing("Invoices", true)), edges, { _, _ -> }, {}) { _, _ -> } }
 
@@ -186,7 +190,7 @@ class ScreensTest {
 
     @Test fun copying() = shoot("copying", tonesFor("dune")) { CopyingScreen(task, listOf(Task(Doing.Pack, listOf(photos[1]), "/s/Download", json()) {}), PaddingValues(top = 30.dp), {}, { _, _ -> }) {} }
 
-    @Test fun look() = shoot("look", tonesFor("aurora")) { LookScreen(photos, 4, PaddingValues(top = 30.dp), {}, {}, {}) {} }
+    @Test fun look() = shoot("look", tonesFor("aurora")) { LookScreen(photos, 4, PaddingValues(top = 30.dp), {}, {}, {}, {}) {} }
 
     @Test fun name() =
         shoot("ask") {
@@ -207,6 +211,85 @@ class ScreensTest {
     @Test
     @Config(qualifiers = TABLET)
     fun tabletFolder() = shoot("tablet-folder", tonesFor("alpine"), BarView(Page.Folder("/s"), chosen = 3, chosenBytes = 17_100_000), true) { FolderScreen(FolderView("Mountain trip", mixed.take(2) + photos, chosen = photos.take(3).map { it.path }.toSet(), hero = photoOf("alpine"), order = "Newest", wide = 8), NoFolder, PaddingValues(top = 18.dp, bottom = 170.dp)) }
+
+    @Test fun menuLong() = shoot("menu-long", tonesFor("ember")) { MenuSheet(Menu("Summit.jpg", listOf(Sign.Edit to "Rename", Sign.Tag to "Tag and rate", Sign.Zip to "Pack", Sign.Turn to "Convert and resize", Sign.Phone to "Send nearby", Sign.Shelf to "Put on the shelf", Sign.Info to "Details", Sign.More to "More").map { (s, t) -> Choice(s, t, more = t == "More") {} }), PaddingValues()) {} }
+
+    @Test fun signs() =
+        shoot("signs") {
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(6), contentPadding = edges) {
+                items(Sign.entries.size) { i -> androidx.compose.foundation.layout.Column(Modifier.padding(6.dp)) { com.blackshadowde.foldo.ui.SignIcon(Sign.entries[i], 34.dp); com.blackshadowde.foldo.ui.Words(Sign.entries[i].name) } }
+            }
+        }
+
+    @Test fun pack() = shoot("pack", tonesFor("dawn")) { AskSheet(Ask.Sheet { com.blackshadowde.foldo.ui.PackSheet(photos.take(4), File("/s/Mountain trip"), {}) { _, _ -> } }, PaddingValues()) {} }
+
+    @Test fun conflict() = shoot("conflict", tonesFor("dune")) { AskSheet(Ask.Sheet { com.blackshadowde.foldo.ui.ConflictSheet(photos.take(4), "Wallpapers", {}) {} }, PaddingValues()) {} }
+
+    @Test fun names() =
+        shoot("names", tonesFor("pines")) {
+            com.blackshadowde.foldo.ui.NamesScreen(photos, com.blackshadowde.foldo.ui.NameRule("Trip {nn}"), photos.mapIndexed { i, p -> com.blackshadowde.foldo.ui.NewName(p.path, "Trip 0${i + 1}.jpg", if (i == 2) "This name is already in use" else null, true) }, null, PaddingValues(top = 30.dp), {}, {}) {}
+        }
+
+    @Test fun history() = shoot("history", tonesFor("snow")) { com.blackshadowde.foldo.ui.HistoryScreen(listOf(Change("Rename 10 items", "x"), Change("Copy 3 items", "x")), listOf(Change("2 items in the trash for 30 days")), PaddingValues(top = 30.dp), {}, {}) {} }
+
+    @Test fun shelf() = shoot("shelf", tonesFor("ember")) { com.blackshadowde.foldo.ui.ShelfScreen(photos.take(3) + mixed.take(3), PaddingValues(top = 30.dp), {}, {}, {}, {}, {}) {} }
+
+    @Test fun map() = shoot("map", tonesFor("alpine")) { com.blackshadowde.foldo.ui.MapScreen("Phone", 128_000_000_000, listOf("DCIM" to 52L, "Movies" to 31L, "Android" to 18L, "Download" to 12L, "Music" to 9L, "Documents" to 4L, "Podcasts" to 2L).map { (n, g) -> com.blackshadowde.foldo.ui.Room(n, g * 1_000_000_000, 100, true, false, emptyList()) } + com.blackshadowde.foldo.ui.Room("Smaller files", 700_000_000, 80, false, true, emptyList()), null, PaddingValues(top = 30.dp), {}) {} }
+
+    @Test fun compare() =
+        shoot("compare", tonesFor("forest")) {
+            com.blackshadowde.foldo.ui.CompareScreen("Trip", "Backup", listOf(com.blackshadowde.foldo.ui.Apart("Ridge.jpg", "left", "copy", true, true, 5_000_000, false), com.blackshadowde.foldo.ui.Apart("notes/Plan.md", "rightNewer", "replace", false, true, 4000, false), com.blackshadowde.foldo.ui.Apart("Old", "right", "remove", true, false, 900, true)), 214, null, "both", false, setOf("Ridge.jpg", "notes/Plan.md"), PaddingValues(top = 30.dp), {}, {}, {}, {}) {}
+        }
+
+    @Test fun diff() =
+        shoot("diff", tonesFor("aurora")) {
+            val line = { k: String, a: Int?, b: Int?, x: String?, y: String?, p: Pair<Int, Int>?, q: Pair<Int, Int>?, n: Int -> com.blackshadowde.foldo.ui.DiffLine(k, a, b, x, y, p, q, n) }
+            com.blackshadowde.foldo.ui.DiffScreen("Plan.md", "Plan old.md", listOf(line("gap", null, null, null, null, null, null, 12), line("same", 13, 13, "## Day two", null, null, null, 0), line("changed", 14, 14, "Start at 6:30 from the hut", "Start at 7:15 from the hut", 9 to 13, 9 to 13, 0), line("gone", 15, null, "Bring the long rope", null, null, null, 0), line("new", null, 15, null, "Bring crampons and an axe", null, null, 0), line("same", 16, 16, "", null, null, null, 0)), 3, null, PaddingValues(top = 30.dp), {})
+        }
+
+    @Test fun table() =
+        shoot("table", tonesFor("meadow")) {
+            val rows = listOf(listOf("Month", "Rent", "Food", "Total"), listOf("January", "1,240", "386", "1,626"), listOf("February", "1,240", "402", "1,642"), listOf("March", "1,260", "371", "1,631"))
+            com.blackshadowde.foldo.ui.TableScreen(com.blackshadowde.foldo.ui.Table("Year", 40, 9, emptyList(), List(9) { 104f }, 1), PaddingValues(), { r -> rows.getOrNull(r)?.mapIndexed { c, t -> c to com.blackshadowde.foldo.ui.Cell(t, if (r == 0) 1 else 0, if (c > 0) 2 else 0, fill = if (r == 0) 0xDDEBF7 else -1) }?.toMap() ?: emptyMap() })
+        }
+
+    @Test fun paper() =
+        shoot("paper", tonesFor("dawn")) {
+            val sheet = com.blackshadowde.foldo.ui.sheetOf(false, 1f)
+            val p = { text: String, h: Int, size: Int, marker: String? -> """{"t":"p","x":"$text","s":[[0,${text.length},${if (h > 0) 1 else 0},$size,-1,-1,null]],"h":$h,"m":${marker?.let { "\"$it\"" }},"l":${if (marker != null) 18 else 0},"a":0,"c":null,"f":null,"b":${if (h > 0) 12 else 0},"e":6,"r":false}""" }
+            val cell = { c: Int, t: String -> """{"c":$c,"w":1,"f":null,"b":[${p(t, 0, 10, null)}]}""" }
+            val all = "[" + listOf(p("Plan for the ridge", 1, 22, null), p("Two days, one hut and a lot of up. Leave the car at the lower station and take the first lift.", 0, 11, null), p("What to bring", 2, 15, null), p("Rope and harness", 0, 11, "\u2022"), p("Stove and gas for two evenings", 0, 11, "\u2022"), """{"t":"table","columns":3,"widths":[120,80,80],"rows":[{"head":true,"cells":[${cell(0, "Part")},${cell(1, "Hours")},${cell(2, "Climb")}]},{"head":false,"cells":[${cell(0, "To the hut")},${cell(1, "3")},${cell(2, "820 m")}]}]}""", """{"t":"chart","kind":"Columns","title":"Metres a day","names":["Sat","Sun"],"stacked":false,"shares":false,"series":[{"name":"Up","values":[820,1140],"across":[],"colour":4886754,"each":[],"kind":"Columns"},{"name":"Down","values":[60,1900],"across":[],"colour":15105570,"each":[],"kind":"Columns"}]}""").joinToString(",") + "]"
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().padding(top = 40.dp, start = 10.dp, end = 10.dp).then(Modifier).background(sheet.ground, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(20.dp)) { with(this) { Blocks(org.json.JSONArray(all), 0, sheet, 1.38f) } }
+        }
+
+    private object Still : com.blackshadowde.foldo.ui.PlayActions {
+        override fun back() = Unit
+        override fun toggle() = Unit
+        override fun seek(ms: Long) = Unit
+        override fun step(by: Int) = Unit
+        override fun speed() = Unit
+        override fun again() = Unit
+        override fun more() = Unit
+        override fun mark(end: Boolean) = Unit
+        override fun unmark() = Unit
+        override fun save() = Unit
+    }
+
+    @Test fun song() = shoot("song", tonesFor("ember")) { val song = thing("Long way up.mp3", size = 8_100_000); com.blackshadowde.foldo.ui.SongScreen(com.blackshadowde.foldo.ui.PlayView(song, true, 83_000, 214_000, title = "Long way up", artist = "Mira Holt, Ridges", many = true), Still, PaddingValues(top = 30.dp), photoOf("ember"), listOf(song, thing("Snowline.mp3", size = 6_000_000), thing("Hut.flac", size = 31_000_000))) {} }
+
+    @Test fun film() = shoot("film", tonesFor("alpine")) { com.blackshadowde.foldo.ui.FilmScreen(com.blackshadowde.foldo.ui.PlayView(thing("Drive up.mp4"), true, 41_000, 95_000, from = 20_000, until = 52_000), Still, PaddingValues(top = 30.dp), "We should turn back here") { androidx.compose.foundation.Image(photoOf("alpine"), null) } }
+
+    @Test fun near() = shoot("near", tonesFor("dusk")) { com.blackshadowde.foldo.ui.NearScreen(photos.take(3), "Ashish's phone", listOf(Device("a", "Work laptop", "Windows", "desktop"), Device("b", "Living room tablet", "Android", "mobile")), "http://192.168.1.23:8490/k3jd8s/", listOf(Visit("iPhone", "Ridge.jpg", 0.4f, false)), null, PaddingValues(top = 30.dp), {}, {}, {}, {}, {}) {} }
+
+    @Test fun far() = shoot("far", tonesFor("pines")) { com.blackshadowde.foldo.ui.FarScreen("Home server", com.blackshadowde.foldo.data.Server("1", "Home server", com.blackshadowde.foldo.data.Protocol.Smb, "192.168.1.20", 445, "", "", "/"), mixed, null, PaddingValues(top = 30.dp), {}, {}, {}, {}) {} }
+
+    @Test fun retouch() = shoot("retouch", tonesFor("snow")) { com.blackshadowde.foldo.ui.RetouchScreen(BitmapFactory.decodeStream(javaClass.getResourceAsStream("/photos/snow.jpg")), null, com.blackshadowde.foldo.data.Retouch(left = 0.1f, top = 0.12f, right = 0.86f, bottom = 0.9f, angle = 4f, contrast = 0.2f, lines = listOf(com.blackshadowde.foldo.data.Line(0xFFFF5C4D.toInt(), 0.012f, listOf(0.3f to 0.4f, 0.4f to 0.3f, 0.5f to 0.42f)))), false, PaddingValues(top = 30.dp, bottom = 12.dp), {}, {}) {} }
+
+    @Test fun compact() = shoot("folder-compact", tonesFor("meadow"), BarView(Page.Folder("/s"), tabs = listOf("Documents", "Phone", "Mountain trip"))) { val all = mixed + photos; FolderScreen(FolderView("Documents", all, look = View.Compact, groups = all.grouped(com.blackshadowde.foldo.data.GroupBy.Type), order = "Name", filter = ""), NoFolder, PaddingValues(top = 30.dp, bottom = 170.dp)) }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun tabletColumns() = shoot("tablet-columns", tonesFor("forest"), BarView(Page.Home), true) { FolderScreen(FolderView("Documents", mixed, look = View.Columns, above = listOf(thing("Phone", true), thing("Documents", true)), wide = 8), NoFolder, PaddingValues(vertical = 18.dp)) }
 
     /** The bar floats over the page: its buttons have to have a place, for fingers and for screen readers. */
     @Test
@@ -263,7 +346,7 @@ private object NoFolder : FolderActions {
 
     override fun sort() = Unit
 
-    override fun look(rows: Boolean) = Unit
+    override fun look() = Unit
 
     override fun extract() = Unit
 }

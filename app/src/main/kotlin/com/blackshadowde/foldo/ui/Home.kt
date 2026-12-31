@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,6 +32,7 @@ import com.blackshadowde.foldo.Page
 import com.blackshadowde.foldo.data.Drive
 import com.blackshadowde.foldo.data.Item
 import com.blackshadowde.foldo.data.Kind
+import com.blackshadowde.foldo.data.Server
 import com.blackshadowde.foldo.data.countText
 import com.blackshadowde.foldo.data.dateText
 import com.blackshadowde.foldo.data.sizeText
@@ -43,6 +45,10 @@ data class HomeView(
     val recent: List<Item>?,
     /** Cells beside each other. */
     val wide: Int = 3,
+    /** Something waits for a place, so only places are shown. */
+    val holding: Boolean = false,
+    val shelf: List<Item> = emptyList(),
+    val servers: List<Server> = emptyList(),
 )
 
 interface HomeActions {
@@ -57,6 +63,10 @@ interface HomeActions {
     )
 
     fun menu(card: Card)
+
+    fun tools() {}
+
+    fun server(server: Server) {}
 }
 
 private val Groups = listOf("Photos" to Kind.Photo, "Videos" to Kind.Video, "Music" to Kind.Music, "Documents" to Kind.Paper, "Archives" to Kind.Archive, "Apps" to Kind.App)
@@ -70,15 +80,37 @@ fun HomeScreen(
     val own = view.drives.firstOrNull { it.own } ?: view.drives.firstOrNull()
     val shown = if (view.wide > 4) view.wide * 2 else 6
     LazyVerticalGrid(GridCells.Fixed(view.wide), Modifier.fillMaxSize(), contentPadding = edges) {
-        whole("title") { Words("Files", 34.sp, FontWeight.ExtraBold, lines = 1, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 12.dp)) }
+        whole("title") {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words("Files", 34.sp, FontWeight.ExtraBold, lines = 1, modifier = Modifier.weight(1f))
+                RoundButton(Sign.More, "More") { actions.tools() }
+            }
+        }
         whole("room") {
             Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 for (drive in view.drives) Room(drive) { actions.go(Page.Folder(drive.path), it) }
+                for (server in view.servers) ServerRow(server) { actions.server(server) }
             }
         }
-        whole("groups") {
+        if (view.holding) {
+            whole("where") { Title("Where to?", Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp)) }
+        } else {
+            whole("groups") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
                 for ((name, kind) in Groups) Chip(name, false) { actions.go(Page.Group(kind)) }
+            }
+            }
+        }
+        if (view.shelf.isNotEmpty() && !view.holding) {
+            whole("shelf") {
+                Row(Modifier.press(depth = 0.98f) { actions.go(Page.Shelf) }.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth().pane(RoundedCornerShape(24.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) { for (item in view.shelf.take(4)) if (item.dir) FolderIcon(tintOf(item.name), null, 40.dp) else Picture(item, Modifier.size(42.dp), 14.dp) }
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Words("Shelf", 15.sp, FontWeight.SemiBold)
+                        Words(countText(view.shelf.size, "item"), 13.sp, color = Soft)
+                    }
+                    SignIcon(Sign.Next, 18.dp, Soft)
+                }
             }
         }
         val cards = view.cards
@@ -95,7 +127,7 @@ fun HomeScreen(
             }
         }
         val recent = view.recent
-        if (!recent.isNullOrEmpty()) {
+        if (!recent.isNullOrEmpty() && !view.holding) {
             whole("recent") { Title("Recent", Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp)) }
             val two = view.wide > 5
             items(recent, key = { "r" + it.path }, span = { GridItemSpan(if (two) maxLineSpan / 2 else maxLineSpan) }) { item ->
@@ -114,6 +146,20 @@ internal fun androidx.compose.foundation.lazy.grid.LazyGridScope.whole(
     key: String,
     content: @Composable () -> Unit,
 ) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+
+/** A folder on another computer. */
+@Composable
+private fun ServerRow(
+    server: Server,
+    onOpen: () -> Unit,
+) = Row(Modifier.press(depth = 0.98f, onClick = onOpen).fillMaxWidth().pane(RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    SignIcon(Sign.Server, 24.dp)
+    Column(Modifier.weight(1f)) {
+        Words(server.name, 16.sp, FontWeight.SemiBold, lines = 1)
+        Words(server.host, 13.sp, color = Soft, lines = 1)
+    }
+    SignIcon(Sign.Next, 18.dp, Soft)
+}
 
 /** How full a drive is. */
 @Composable
@@ -139,16 +185,26 @@ fun FolderCell(
     cover: Item?,
     modifier: Modifier = Modifier,
     chosen: Boolean? = null,
+    icon: androidx.compose.ui.unit.Dp = 68.dp,
     onLong: () -> Unit,
     onOpen: (Rect?) -> Unit,
 ) {
     val spot = remember { Spot() }
     Column(modifier.press(onLong = onLong) { onOpen(spot.rect) }.spot(spot).padding(horizontal = 4.dp, vertical = 9.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.foundation.layout.Box {
-            FolderIcon(tintOf(item.name), rememberThumb(cover), 68.dp)
+            FolderIcon(tintFor(item), rememberThumb(cover), icon)
+            Dots(LocalApp.current, item.path, Modifier.align(Alignment.BottomStart).padding(5.dp))
             if (chosen != null) Tick(chosen, Modifier.align(Alignment.TopEnd))
         }
         Words(item.name, 14.sp, FontWeight.SemiBold, lines = 1, align = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         if (note != null) Words(note, 12.sp, color = Soft, lines = 1)
     }
+}
+
+/** A folder with a tag has the colour of that tag. */
+@Composable
+fun tintFor(item: Item): androidx.compose.ui.graphics.Color {
+    val app = LocalApp.current
+    app?.noted
+    return app?.marks?.of(item.path)?.tints?.minByOrNull { it.ordinal }?.let { androidx.compose.ui.graphics.Color(it.rgb) } ?: tintOf(item.name)
 }

@@ -6,6 +6,35 @@ package com.blackshadowde.foldo.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import com.blackshadowde.foldo.Held
+import com.blackshadowde.foldo.data.GroupBy
+import com.blackshadowde.foldo.data.Server
+import com.blackshadowde.foldo.data.View
+import com.blackshadowde.foldo.data.grouped
+import com.blackshadowde.foldo.data.item
+import com.blackshadowde.foldo.data.kindTitle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,7 +76,6 @@ import com.blackshadowde.foldo.Page
 import com.blackshadowde.foldo.Task
 import com.blackshadowde.foldo.data.Item
 import com.blackshadowde.foldo.data.Kind
-import com.blackshadowde.foldo.data.Order
 import com.blackshadowde.foldo.data.Thumbs
 import java.io.File
 
@@ -57,7 +85,7 @@ fun Stage(
     app: AppState,
     onAllow: () -> Unit,
     onLeave: () -> Unit,
-) = CompositionLocalProvider(LocalThumbs provides app.thumbs) {
+) = CompositionLocalProvider(LocalThumbs provides app.thumbs, LocalApp provides app) {
     val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     if (!app.allowed) {
         Wall(Evening) { WelcomeScreen(edges, onAllow) }
@@ -71,43 +99,91 @@ fun Stage(
     val behind = rememberBehind()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
-        val side = if (wide) 124.dp else 0.dp
-        val cells = ((maxWidth - side) / 122.dp).toInt().coerceIn(3, 9)
-        val bar = barOf(app)
+        val page = app.top.page
+        val full = page.full
+        val side = if (wide && !full) 124.dp else 0.dp
+        val pair = app.pair.takeIf { wide && !full }
+        val about = app.chosen.values.singleOrNull().takeIf { wide && pair == null && maxWidth >= 1000.dp && page.lists }
+        val beside = if (about != null) 350.dp else 0.dp
+        val room = (maxWidth - side - beside) / (if (pair == null) 1 else 2)
+        val cells = ((room / 122.dp).toInt() - app.size).coerceIn(2, 12)
+        val bar = barOf(app, wide)
         val floats = bar.chosen > 0 || bar.held != null
-        val below = edges.calculateBottomPadding() + if (wide && !floats) 24.dp else if (bar.task != null || floats) 164.dp else 104.dp
-        val inner = PaddingValues(top = edges.calculateTopPadding(), bottom = below)
+        val below = edges.calculateBottomPadding() + if (wide && !floats) 24.dp else if (bar.task != null || floats || bar.tabs.size > 1) 164.dp else 104.dp
+        val inner = PaddingValues(top = edges.calculateTopPadding() + if (wide && app.sides.size > 1 && !full) 52.dp else 0.dp, bottom = below)
         val holder = rememberSaveableStateHolder()
         CompositionLocalProvider(LocalBehind provides behind) {
             Box(Modifier.fillMaxSize().seenBy(behind)) {
-                Growing(app.stack) { open, onTop ->
-                    val tones = tonesOf(open, home)
-                    if (onTop) LaunchedEffect(tones) { current = tones }
-                    Wall(tones) {
-                        Box(Modifier.fillMaxSize().padding(start = if (open.page is Page.Look) 0.dp else side)) {
-                            // Nothing on a page may look through itself.
-                            CompositionLocalProvider(LocalBehind provides null) {
-                                holder.SaveableStateProvider(open.id) { PageOf(app, open, inner, edges, cells) { menu = it } }
+                val shown = if (pair == null) listOf(app.at) else listOf(pair.first, pair.second)
+                Row(Modifier.fillMaxSize()) {
+                    for (which in shown) {
+                        val one = app.sides.getOrNull(which) ?: continue
+                        key(one.id) {
+                            val active = which == app.at
+                            Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(if (pair == null) Modifier else Modifier.touched { app.use(which) })) {
+                                Growing(one.stack) { open, onTop ->
+                                    val tones = tonesOf(open, home)
+                                    if (onTop && active) LaunchedEffect(tones) { current = tones }
+                                    val start = if (open.page.full || which != shown.first()) 0.dp else side
+                                    Wall(tones) {
+                                        Box(Modifier.fillMaxSize().padding(start = start, end = if (open.page.full) 0.dp else beside)) {
+                                            // Nothing on a page may look through itself.
+                                            CompositionLocalProvider(LocalBehind provides null) {
+                                                holder.SaveableStateProvider(open.id) { PageOf(app, open, inner, edges, cells, wide) { menu = it } }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (pair != null && !active) Box(Modifier.fillMaxSize().background(Color(0x38000000)))
                             }
                         }
                     }
                 }
             }
-            val page = app.top.page
-            if (page !is Page.Look && page != Page.Copying) {
+            if (!full) {
                 CompositionLocalProvider(LocalTones provides current) {
                     val actions = remember(app) { barActions(app) { menu = it } }
                     if (wide) Rail(bar, actions, Modifier.padding(edges).padding(18.dp))
-                    FloatingBar(bar, actions, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp + side, end = 14.dp, bottom = edges.calculateBottomPadding() + 12.dp), pages = !wide)
+                    if (wide && bar.tabs.size > 1) TabRow(bar, actions, Modifier.padding(start = side + 12.dp, top = edges.calculateTopPadding() + 10.dp))
+                    if (about != null) AboutPane(app, about, Modifier.align(Alignment.CenterEnd).padding(edges).padding(18.dp))
+                    FloatingBar(bar, actions, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp + side, end = 14.dp + beside, bottom = edges.calculateBottomPadding() + 12.dp), pages = !wide)
                 }
             }
             CompositionLocalProvider(LocalTones provides current) {
-                Message(app.message, Modifier.align(Alignment.BottomCenter).padding(bottom = below + 8.dp))
+                Message(app.message, Modifier.align(Alignment.BottomCenter).padding(bottom = (if (full) edges.calculateBottomPadding() + 96.dp else below) + 8.dp)) { app.quiet() }
                 MenuSheet(menu, edges) { menu = null }
                 AskSheet(app.ask, edges) { app.ask = null }
             }
         }
     }
+}
+
+/** Pages that take the whole screen, without the bar. */
+private val Page.full: Boolean get() = this is Page.Look || this == Page.Copying || this is Page.Show || this is Page.Play || this is Page.Two || this is Page.Names || this is Page.Retouch || this is Page.Near || this is Page.Compare
+
+/** Pages with files that can be chosen. */
+private val Page.lists: Boolean get() = this is Page.Folder || this is Page.Group || this is Page.Below || this is Page.Tagged
+
+/** Tells when a finger comes down, before anything below hears of it. */
+private fun Modifier.touched(onTouch: () -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            onTouch()
+        }
+    }
+
+/** On tablets: everything about the one thing that is chosen. */
+@Composable
+private fun AboutPane(
+    app: AppState,
+    item: Item,
+    modifier: Modifier,
+) = Column(modifier.width(320.dp).fillMaxHeight().frosted(RoundedCornerShape(34.dp)).verticalScroll(rememberScrollState()).padding(18.dp)) {
+    val large = rememberThumb(item, Thumbs.WIDE)
+    if (large != null) Image(large, null, Modifier.fillMaxWidth().aspectRatio((large.width.toFloat() / large.height).coerceIn(0.7f, 1.8f)).clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
+    Gap(14.dp)
+    key(item.path) { DetailsSheet(app, listOf(item)) { app.chosen = emptyMap() } }
 }
 
 @Composable
@@ -129,7 +205,7 @@ private fun tonesOf(
 
 private fun coverOf(open: Open): Item? =
     when (val page = open.page) {
-        is Page.Folder, is Page.Group -> open.items?.firstOrNull { it.kind == Kind.Photo }
+        is Page.Folder, is Page.Group, is Page.Below, is Page.Tagged -> open.items?.firstOrNull { it.kind == Kind.Photo }
         is Page.Look -> page.photos.getOrNull(page.at)
         else -> null
     }
@@ -163,10 +239,11 @@ private fun Growing(
                     leaving -= open
                 }
             }
+            var corner by remember { mutableStateOf(Offset.Zero) }
             Box(
-                Modifier.fillMaxSize().graphicsLayer {
+                Modifier.fillMaxSize().onGloballyPositioned { corner = it.positionInWindow() }.graphicsLayer {
                     val t = grown.value
-                    val from = open.from
+                    val from = open.from?.translate(-corner.x, -corner.y)
                     if (from != null && t < 0.999f) {
                         clip = true
                         shape = Window(from, t.coerceIn(0f, 1f))
@@ -210,12 +287,13 @@ private fun PageOf(
     edges: PaddingValues,
     bare: PaddingValues,
     cells: Int,
+    wide: Boolean,
     show: (Menu) -> Unit,
 ) {
     when (val page = open.page) {
         Page.Home ->
             HomeScreen(
-                HomeView(app.drives, app.cards, app.recent, cells),
+                HomeView(app.drives, app.cards, app.recent, cells, app.held != null, app.shelf, app.servers),
                 object : HomeActions {
                     override fun go(
                         page: Page,
@@ -227,6 +305,10 @@ private fun PageOf(
                         from: Rect?,
                     ) = app.openItem(item, from, app.recent.orEmpty())
 
+                    override fun tools() = show(toolsMenu(app, wide, show))
+
+                    override fun server(server: Server) = app.go(Page.Far(server, server.path))
+
                     override fun menu(card: Card) =
                         show(
                             Menu(
@@ -234,7 +316,9 @@ private fun PageOf(
                                 listOf(
                                     Choice(Sign.Pin, if (card.pinned) "Take off the first places" else "Keep at the top") { app.pin(card.item) },
                                     Choice(Sign.Edit, "Rename") { app.rename(card.item) },
-                                    Choice(Sign.Zip, "Pack into a zip") { app.pack(listOf(card.item), card.item.file.parent.orEmpty()) },
+                                    Choice(Sign.Tabs, "Open in a new tab") { app.newTab(Page.Folder(card.item.path)) },
+                                    Choice(Sign.Zip, "Pack") { app.pack(listOf(card.item), card.item.file.parent.orEmpty()) },
+                                    Choice(Sign.Info, "Details") { app.sheet { DetailsSheet(app, listOf(card.item), it) } },
                                     Choice(Sign.Trash, "Move to the trash") { app.throwAway(listOf(card.item)) },
                                 ),
                             ),
@@ -242,28 +326,38 @@ private fun PageOf(
                 },
                 edges,
             )
-        is Page.Folder, is Page.Group, is Page.Packed -> {
+        is Page.Folder, is Page.Group, is Page.Packed, is Page.Below, is Page.Tagged -> {
             val hero = heroOf(open)
             val title =
                 when (page) {
                     is Page.Folder -> if (page.path == app.main?.path) "Phone" else app.drives.firstOrNull { it.path == page.path }?.name ?: File(page.path).name
                     is Page.Group -> mapOf(Kind.Photo to "Photos", Kind.Video to "Videos", Kind.Music to "Music", Kind.Paper to "Documents", Kind.Archive to "Archives", Kind.App to "Apps")[page.kind] ?: "Files"
+                    is Page.Below -> "Below ${File(page.path).name}"
+                    is Page.Tagged -> page.tint?.label ?: "With stars"
                     is Page.Packed -> if (page.inner.isEmpty()) page.archive.name else File(page.inner).name
                     else -> ""
                 }
             val top = open == app.top
+            val shown = remember(open.items, open.filter) { if (open.items == null) null else app.shown(open) }
+            val look = if (page is Page.Packed) View.Rows else if (app.view == View.Columns && (!wide || page !is Page.Folder || app.pair != null)) View.Rows else app.view
+            val groups = remember(shown, app.groupBy, app.noted) { if (shown == null || app.groupBy == GroupBy.Nothing || page is Page.Packed) null else shown.grouped(app.groupBy, app.marks::of) }
             FolderScreen(
                 FolderView(
                     title,
-                    open.items,
+                    shown,
                     open.problem,
                     if (top) app.chosen.keys else emptySet(),
-                    app.rows || page is Page.Packed,
-                    hero,
+                    look,
+                    groups,
+                    open.filter,
+                    if (page is Page.Folder && look == View.Columns) above(app, page.path) else emptyList(),
+                    mixed = page is Page.Below || page is Page.Tagged || page is Page.Group,
+                    hero = hero,
                     archive = page is Page.Packed,
                     canChange = page is Page.Folder,
                     order = app.order.label,
                     wide = cells,
+                    cell = app.size,
                 ),
                 object : FolderActions {
                     override fun back() {
@@ -276,14 +370,18 @@ private fun PageOf(
                     ) = app.openItem(item, from, open.items.orEmpty())
 
                     override fun choose(item: Item) {
-                        if (page !is Page.Packed) app.choose(item)
+                        if (page is Page.Packed) show(memberMenu(app, page, item)) else app.choose(item)
                     }
 
-                    override fun more() = show(folderMenu(app, page))
+                    override fun more() = show(pageMenu(app, page, wide, show))
 
-                    override fun sort() = show(Menu("Sort by", Order.entries.map { Choice(Sign.Rows, it.label, it == app.order) { app.sortBy(it) } }))
+                    override fun sort() = show(sortMenu(app))
 
-                    override fun look(rows: Boolean) = app.showRows(rows)
+                    override fun look() = show(viewMenu(app, wide, show))
+
+                    override fun filter(text: String?) {
+                        open.filter = text
+                    }
 
                     override fun extract() = app.extract((page as Page.Packed).archive)
                 },
@@ -291,7 +389,18 @@ private fun PageOf(
             )
         }
         Page.Search ->
-            SearchScreen(app.query, app.inside, app.searching, app.hits, edges, { text, inside -> app.search(text, inside) }, { item -> show(itemMenu(app, item)) }) { item, from -> app.openItem(item, from, app.hits) }
+            SearchScreen(
+                app.query,
+                app.inside,
+                app.searching,
+                app.hits,
+                edges,
+                { text, inside -> app.search(text, inside) },
+                { item -> show(itemMenu(app, item, show)) },
+                app.searches,
+                { app.keepSearch(it) },
+                if (app.query.trim().length < 2) emptyList() else commands(app, wide).filter { c -> app.query.trim().lowercase().split(' ').all { it in c.text.lowercase() } }.take(4),
+            ) { item, from -> app.openItem(item, from, app.hits) }
         Page.Clean -> {
             LaunchedEffect(app.main) { app.lookForLeftovers() }
             CleanScreen(app.shares, rememberThumb(app.recent?.firstOrNull { it.kind == Kind.Photo }), app.found, app.looking, edges, { what, from -> app.go(Page.Review(what), from) }) { app.lookForLeftovers(true) }
@@ -299,10 +408,26 @@ private fun PageOf(
         is Page.Review ->
             ReviewScreen(page.what, app.found[page.what], app.chosen.keys, edges, { app.back() }, { app.chooseCopies() }, { app.openItem(it) }) { app.choose(it) }
         is Page.Look ->
-            LookScreen(page.photos, page.at, bare, { app.back() }, { app.share(listOf(it)) }, { app.openOutside(it) }) {
+            LookScreen(page.photos, page.at, bare, { app.back() }, { app.share(listOf(it)) }, { app.go(Page.Retouch(it)) }, { show(photoMenu(app, it, page)) }, app.slides, { app.slides = false }) {
                 app.back()
                 app.throwAway(listOf(it))
             }
+        is Page.Show -> ShowPage(app, page.item, page.letter, bare, show)
+        is Page.Play -> PlayPage(app, page.items, page.at, bare, show)
+        is Page.Names -> NamesPage(app, page.items, bare)
+        is Page.Compare -> ComparePage(app, page.left, page.right, bare)
+        is Page.Two -> TwoPage(app, page.left, page.right, bare, bare)
+        is Page.Map -> MapPage(app, page.path, edges) { app.openItem(File(it).item()) }
+        Page.History -> HistoryScreen(app.past.done, app.past.undone, edges, { app.back() }, { app.undo(it) }) { app.redo(it) }
+        Page.Shelf ->
+            ShelfScreen(app.shelf, edges, { app.back() }, { app.openItem(it) }, { app.shelf = app.shelf - it }, { move ->
+                app.held = Held(app.shelf, move)
+                if (move) app.shelf = emptyList()
+                app.back()
+            }, { app.share(app.shelf) }) { app.shelf = emptyList() }
+        is Page.Retouch -> RetouchPage(app, page.item, bare)
+        is Page.Near -> NearPage(app, page.items, bare)
+        is Page.Far -> FarPage(app, page.server, page.path, edges, cells, show)
         Page.Copying -> CopyingScreen(app.work.running, app.work.waiting, bare, { app.back() }, app.work::pause, app.work::stop)
     }
 }
@@ -315,38 +440,25 @@ private fun heroOf(open: Open): ImageBitmap? {
     return rememberThumb(cover, Thumbs.WIDE) ?: small
 }
 
-private fun folderMenu(
+/** The folders from the drive down to [path]. */
+private fun above(
     app: AppState,
-    page: Page,
-): Menu {
-    val path = (page as? Page.Folder)?.path
-    if (path == null) return Menu("Archive", listOf(Choice(Sign.Folder, "Extract all") { app.extract((page as Page.Packed).archive) }))
-    val pinned = path in app.prefs.pinned
-    return Menu(
-        File(path).name,
-        listOf(
-            Choice(Sign.Plus, "New folder") { app.newFolder(path) },
-            Choice(Sign.Check, "Select all") { app.chooseAll() },
-            Choice(Sign.Pin, if (pinned) "Take off the first page" else "Pin to the first page") { app.pin(File(path).let { Item(path, it.name, true, 0, 0) }) },
-            Choice(Sign.Eye, "Hidden files", app.hidden) { app.showHidden(!app.hidden) },
-        ),
-    )
+    path: String,
+): List<Item> {
+    val root = app.drives.firstOrNull { path == it.path || path.startsWith(it.path + "/") } ?: return emptyList()
+    val out = ArrayList<Item>()
+    var at: File? = File(path)
+    while (at != null && at.path.length >= root.path.length) {
+        out += Item(at.path, if (at.path == root.path) root.name else at.name, true, 0, 0)
+        at = at.parentFile
+    }
+    return out.asReversed()
 }
 
-private fun itemMenu(
+private fun barOf(
     app: AppState,
-    item: Item,
-) = Menu(
-    item.name,
-    listOfNotNull(
-        Choice(Sign.Folder, "Show in its folder") { app.go(Page.Folder(item.file.parent.orEmpty())) },
-        if (item.dir) null else Choice(Sign.Share, "Share") { app.share(listOf(item)) },
-        Choice(Sign.Edit, "Rename") { app.rename(item) },
-        Choice(Sign.Trash, "Move to the trash") { app.throwAway(listOf(item)) },
-    ),
-)
-
-private fun barOf(app: AppState): BarView {
+    wide: Boolean,
+): BarView {
     val page = app.top.page
     val chosen = app.chosen
     return BarView(
@@ -356,12 +468,31 @@ private fun barOf(app: AppState): BarView {
         chosen.size,
         chosen.values.sumOf { it.size },
         app.held,
-        canPut = page is Page.Folder,
+        canPut = page is Page.Folder || page is Page.Far,
         trash = page == Page.Review(Leftover.Trash),
-        canChange = page is Page.Folder || page is Page.Group,
+        canChange = page.lists,
         single = chosen.size == 1,
+        across = wide && app.across != null,
+        tabs = if (app.sides.size > 1) app.sides.map { tabName(app, it.stack.last().page) } else emptyList(),
+        tab = app.at,
     )
 }
+
+private fun tabName(
+    app: AppState,
+    page: Page,
+): String =
+    when (page) {
+        is Page.Folder -> if (page.path == app.main?.path) "Phone" else File(page.path).name
+        is Page.Packed -> page.archive.name
+        is Page.Below -> File(page.path).name
+        is Page.Group -> kindTitle(page.kind)
+        is Page.Map -> File(page.path).name
+        is Page.Far -> page.server.name
+        Page.Search -> "Search"
+        Page.Clean, is Page.Review -> "Clean up"
+        else -> "Files"
+    }
 
 private fun barActions(
     app: AppState,
@@ -389,20 +520,14 @@ private fun barActions(
 
     override fun more() {
         val items = app.chosen.values.toList()
-        val folder = (app.top.page as? Page.Folder)?.path ?: items.first().file.parent.orEmpty()
-        show(
-            Menu(
-                if (items.size == 1) items[0].name else "${items.size} selected",
-                listOfNotNull(
-                    if (items.size == 1) Choice(Sign.Edit, "Rename") { app.rename(items[0]) } else null,
-                    Choice(Sign.Zip, "Pack into a zip") { app.pack(items, folder) },
-                    if (items.size == 1 && items[0].kind == Kind.Archive) Choice(Sign.Folder, "Extract here") { app.extract(items[0]) } else null,
-                    if (items.size == 1 && !items[0].dir) Choice(Sign.App, "Open with another app") { app.openOutside(items[0]) } else null,
-                    if (items.size == 1 && items[0].dir) Choice(Sign.Pin, "Pin to the first page") { app.pin(items[0]) } else null,
-                ),
-            ),
-        )
+        if (items.isNotEmpty()) show(choiceMenu(app, items, show))
     }
+
+    override fun across(move: Boolean) = app.sendAcross(move)
+
+    override fun toTab(which: Int) = app.toTab(which)
+
+    override fun closeTab(which: Int) = app.closeTab(which)
 
     override fun clear() {
         app.chosen = emptyMap()
@@ -419,7 +544,11 @@ private fun barActions(
     }
 
     override fun put() {
-        (app.top.page as? Page.Folder)?.let { app.put(it.path) }
+        when (val page = app.top.page) {
+            is Page.Folder -> app.put(page.path)
+            is Page.Far -> app.putFar(page.server, page.path)
+            else -> {}
+        }
     }
 
     override fun drop() {

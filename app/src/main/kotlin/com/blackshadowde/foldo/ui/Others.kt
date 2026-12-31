@@ -38,6 +38,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +72,8 @@ import java.io.File
 
 // ---- searching
 
+private val Filters = listOf("Photos" to "type:image", "Videos" to "type:video", "Music" to "type:audio", "Documents" to "type:document", "Folders" to "type:folder", "Over 10 MB" to "size:>10mb", "Over 100 MB" to "size:>100mb", "Today" to "modified:today", "This week" to "modified:<7d", "This month" to "modified:<30d", "Hidden too" to "hidden:yes")
+
 @Composable
 fun SearchScreen(
     query: String,
@@ -79,11 +83,16 @@ fun SearchScreen(
     edges: PaddingValues,
     onSearch: (String, Boolean) -> Unit,
     onMenu: (Item) -> Unit,
+    kept: List<String> = emptyList(),
+    onKeep: (String) -> Unit = {},
+    /** Things that can be done, found by the same words. */
+    actions: List<Choice> = emptyList(),
     onOpen: (Item, Rect?) -> Unit,
 ) = Column(Modifier.fillMaxSize().padding(top = edges.calculateTopPadding())) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val tones = LocalTones.current
+    var narrow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
     Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(58.dp).pane(CircleShape).padding(start = 20.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         SignIcon(Sign.Search)
@@ -100,11 +109,38 @@ fun SearchScreen(
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             )
         }
+        if (query.trim().length >= 2) Box(Modifier.press("Keep this search") { onKeep(query.trim()) }.padding(8.dp)) { StarIcon(query.trim() in kept, 23.dp) }
         if (query.isNotEmpty()) RoundButton(Sign.Close, "Clear") { onSearch("", inside) }
     }
     Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
         Chip("Names", !inside) { onSearch(query, false) }
         Chip("Inside files", inside) { onSearch(query, true) }
+        Chip("Narrow down", false) { narrow = !narrow }
+    }
+    if (narrow) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+            for ((name, word) in Filters) {
+                val on = word in query.split(' ')
+                Chip(name, on) { onSearch(if (on) query.split(' ').filter { it != word }.joinToString(" ") else (query.trim() + " " + word).trim(), inside) }
+            }
+        }
+    }
+    for (action in actions) {
+        Row(Modifier.press(depth = 0.98f) { action.action() }.fillMaxWidth().padding(horizontal = 24.dp, vertical = 11.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+            SignIcon(action.sign, 21.dp, tones.accent)
+            Words(action.text, 15.sp, FontWeight.SemiBold, lines = 1)
+        }
+    }
+    if (query.isEmpty() && kept.isNotEmpty()) {
+        Title("Kept searches", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
+        for (words in kept) {
+            Row(Modifier.press(depth = 0.98f) { onSearch(words, inside) }.fillMaxWidth().padding(start = 24.dp, end = 12.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                SignIcon(Sign.Search, 19.dp, Soft)
+                Words(words, 15.sp, FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+                Box(Modifier.press("Forget this search") { onKeep(words) }.padding(12.dp)) { SignIcon(Sign.Close, 17.dp, Soft) }
+            }
+        }
+        return@Column
     }
     if (searching && hits.isEmpty()) {
         Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -114,7 +150,7 @@ fun SearchScreen(
     } else if (hits.isEmpty()) {
         Words(
             when {
-                query.trim().length < 2 -> "Type at least two letters.\nWith ext:pdf or size:>10mb you can narrow it down."
+                query.trim().length < 2 -> "Type at least two letters, or tap Narrow down.\nWords like ext:pdf and size:>10mb work too."
                 else -> "Nothing found"
             },
             15.sp,
@@ -276,117 +312,6 @@ fun ReviewScreen(
                 Modifier.press(depth = 0.98f, onLong = { onChoose(item) }) { if (chosen.isNotEmpty() || what != Leftover.Large) onChoose(item) else onOpen(item) }.padding(horizontal = 20.dp),
                 item.path in chosen,
             )
-        }
-    }
-}
-
-// ---- photos
-
-@Composable
-fun LookScreen(
-    photos: List<Item>,
-    start: Int,
-    edges: PaddingValues,
-    onBack: () -> Unit,
-    onShare: (Item) -> Unit,
-    onOpen: (Item) -> Unit,
-    onTrash: (Item) -> Unit,
-) = Box(Modifier.fillMaxSize().background(Color.Black)) {
-    val pages = rememberPagerState(start.coerceIn(0, photos.lastIndex)) { photos.size }
-    var bars by remember { mutableStateOf(true) }
-    var zoomed by remember { mutableStateOf(false) }
-    val behind = rememberBehind()
-    HorizontalPager(pages, Modifier.fillMaxSize().seenBy(behind), key = { photos[it].path }, beyondViewportPageCount = 1, userScrollEnabled = !zoomed) { at ->
-        Photo(photos[at], pages.currentPage == at, { bars = !bars }) { if (pages.currentPage == at) zoomed = it }
-    }
-    val now = photos[pages.currentPage.coerceIn(0, photos.lastIndex)]
-    if (bars) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalBehind provides behind) {
-            Row(Modifier.fillMaxWidth().padding(top = edges.calculateTopPadding() + 10.dp, start = 14.dp, end = 14.dp), Arrangement.spacedBy(10.dp)) {
-                RoundButton(Sign.Back, "Back", side = 48.dp, frosted = true, onClick = onBack)
-                Column(Modifier.weight(1f).height(48.dp).frosted(CircleShape).padding(horizontal = 20.dp), Arrangement.Center) {
-                    Words(now.name, 14.sp, FontWeight.SemiBold, lines = 1)
-                    Words("${dateText(now.modified)}, ${sizeText(now.size)}", 11.sp, color = Soft, lines = 1)
-                }
-            }
-            Row(Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = edges.calculateBottomPadding() + 14.dp).widthIn(max = 420.dp).fillMaxWidth().frosted(RoundedCornerShape(30.dp)).padding(8.dp)) {
-                Act(Sign.Share, "Share", Modifier.weight(1f)) { onShare(now) }
-                Act(Sign.Edit, "Open with", Modifier.weight(1f)) { onOpen(now) }
-                Act(Sign.Trash, "Trash", Modifier.weight(1f)) { onTrash(now) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Photo(
-    item: Item,
-    current: Boolean,
-    onTap: () -> Unit,
-    onZoom: (Boolean) -> Unit,
-) {
-    val thumbs = LocalThumbs.current
-    val small = rememberThumb(item)
-    var large by remember(item.path) { mutableStateOf<ImageBitmap?>(null) }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var move by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(item.path) { large = thumbs?.large(item.file) }
-    LaunchedEffect(current) {
-        if (!current) {
-            scale = 1f
-            move = Offset.Zero
-        }
-    }
-    LaunchedEffect(scale > 1f, current) { if (current) onZoom(scale > 1f) }
-    Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            var lastTap = 0L
-            awaitEachGesture {
-                val first = awaitFirstDown(requireUnconsumed = false)
-                var moved = false
-                do {
-                    val event = awaitPointerEvent()
-                    val zoom = event.calculateZoom()
-                    val pan = event.calculatePan()
-                    if (event.changes.size > 1 || scale > 1f) {
-                        if (zoom != 1f || pan.getDistance() > 1f) moved = true
-                        scale = (scale * zoom).coerceIn(1f, 8f)
-                        val most = Offset(size.width * (scale - 1) / 2, size.height * (scale - 1) / 2)
-                        move = Offset((move.x + pan.x).coerceIn(-most.x, most.x), (move.y + pan.y).coerceIn(-most.y, most.y))
-                        event.changes.forEach { if (it.positionChanged()) it.consume() }
-                    } else if (event.changes.any { (it.position - first.position).getDistance() > viewConfiguration.touchSlop }) {
-                        moved = true
-                    }
-                } while (event.changes.any { it.pressed })
-                if (!moved) {
-                    val at = first.uptimeMillis
-                    if (at - lastTap < 300) {
-                        scale = if (scale > 1f) 1f else 2.6f
-                        move = Offset.Zero
-                        lastTap = 0
-                    } else {
-                        lastTap = at
-                        onTap()
-                    }
-                }
-            }
-        },
-    ) {
-        val image = large ?: small
-        if (image != null) {
-            Image(
-                image,
-                item.name,
-                Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = move.x
-                    translationY = move.y
-                },
-                contentScale = ContentScale.Fit,
-            )
-        } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Melting(56.dp) }
         }
     }
 }

@@ -341,13 +341,7 @@ pub fn run(job: &Job, what: &str, v: &Value) -> Result<Option<Value>> {
     }))
 }
 
-/// Where a place in the bytes of a text is for Java, which counts pairs of bytes.
-pub fn utf16(text: &str, at: usize) -> usize {
-    let at = (0..=at.min(text.len())).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
-    text[..at].encode_utf16().count()
-}
-
-/// The same for a number of letters.
+/// Where a place in a text is for Java, which counts pairs of bytes.
 fn after(text: &str, letters: usize) -> usize {
     text.chars().take(letters).map(char::len_utf16).sum()
 }
