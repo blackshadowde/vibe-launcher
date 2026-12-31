@@ -4,6 +4,10 @@
 //! The app calls everything through `call`, with a name and JSON, on a worker thread. Long work belongs to a job:
 //! the app asks for its progress, takes what was found so far, pauses and cancels it by its number.
 
+mod files;
+mod near;
+mod show;
+
 use anyhow::{Context, Result, anyhow, bail};
 use obsidra_core::ops::{self, Answer, Choice, Control, Request};
 use obsidra_core::{archive, cleanup, dupes, search, usage};
@@ -23,6 +27,14 @@ struct Job {
     /// Counted by `control` instead of by the fields above.
     counted: std::sync::atomic::AtomicBool,
     found: Mutex<Vec<Value>>,
+}
+
+impl Job {
+    fn tell(&self, p: archive::Progress) {
+        self.done.store(p.done, Relaxed);
+        self.total.store(p.total, Relaxed);
+        *self.name.lock().unwrap_or_else(|e| e.into_inner()) = p.name;
+    }
 }
 
 fn jobs() -> &'static Mutex<HashMap<i64, Arc<Job>>> {
@@ -57,11 +69,7 @@ fn entry(e: &obsidra_core::Entry) -> Value {
 pub fn run(id: i64, what: &str, v: &Value) -> Result<Value> {
     let job = job(id);
     let cancel = job.control.canceller().clone();
-    let tell = |p: archive::Progress| {
-        job.done.store(p.done, Relaxed);
-        job.total.store(p.total, Relaxed);
-        *job.name.lock().unwrap_or_else(|e| e.into_inner()) = p.name;
-    };
+    let tell = |p: archive::Progress| job.tell(p);
     Ok(match what {
         "init" => {
             let cache = text(v, "cache")?;
@@ -95,13 +103,10 @@ pub fn run(id: i64, what: &str, v: &Value) -> Result<Value> {
                 };
                 Choice { answer, for_all: false }
             };
-            let report = ops::run(&request, &job.control, &ask);
-            json!({
-                "made": report.made.iter().map(|p| shown(p)).collect::<Vec<_>>(),
-                "skipped": report.skipped,
-                "cancelled": report.cancelled,
-                "failed": report.failed.iter().map(|f| json!({ "path": shown(&f.path), "why": f.why })).collect::<Vec<_>>(),
-            })
+            if v["check"].as_bool().unwrap_or(false) {
+                job.control.verify(true);
+            }
+            files::told(&ops::run(&request, &job.control, &ask))
         }
         "entries" => {
             let inner = PathBuf::from(v["inner"].as_str().unwrap_or(""));
@@ -115,23 +120,24 @@ pub fn run(id: i64, what: &str, v: &Value) -> Result<Value> {
         "extract" => {
             let members = paths(v, "members");
             let members = (!members.is_empty()).then_some(members.as_slice());
-            let got = archive::extract(&path(v, "file")?, members, &path(v, "to")?, &cancel, &tell)?;
+            let on = |key: &str| v[key].as_bool().unwrap_or(false);
+            let how = archive::How { own_folder: on("ownFolder"), broken: on("broken"), ask: None };
+            let got = archive::extract_how(&path(v, "file")?, members, &path(v, "to")?, how, &cancel, &tell)?;
             json!({ "made": got.items.iter().map(|p| shown(p)).collect::<Vec<_>>(), "skipped": got.skipped.len(), "damaged": got.damaged.len() })
         }
         "pack" => {
-            let format = match v["format"].as_str() {
-                Some("7z") => archive::Format::SevenZ,
-                Some("tar.gz") => archive::Format::TarGz,
-                _ => archive::Format::Zip,
-            };
-            let password = v["password"].as_str().filter(|p| !p.is_empty()).map(str::to_owned);
-            let how = archive::Options { format, password, ..Default::default() };
+            let how = packing(v);
             let made = archive::create(&path(v, "to")?, &paths(v, "sources"), &how, &cancel, &tell)?;
             json!({ "made": [shown(&made)] })
         }
+        "repack" => {
+            let got = archive::convert(&path(v, "file")?, &path(v, "to")?, &packing(v), &cancel, &tell)?;
+            json!({ "made": got.items.iter().map(|p| shown(p)).collect::<Vec<_>>(), "skipped": got.skipped.len() })
+        }
         "search" => {
+            let how = search::How { everywhere: false, words: v["words"].as_bool().unwrap_or(false), regex: v["regex"].as_bool().unwrap_or(false) };
             let seen = AtomicU64::new(0);
-            search::run(&path(v, "root")?, text(v, "query")?, v["contents"].as_bool().unwrap_or(false), search::How::default(), &cancel, &|batch| {
+            search::run(&path(v, "root")?, text(v, "query")?, v["contents"].as_bool().unwrap_or(false), how, &cancel, &|batch| {
                 let rows: Vec<Value> = batch
                     .iter()
                     .map(|f| {
@@ -181,8 +187,48 @@ pub fn run(id: i64, what: &str, v: &Value) -> Result<Value> {
             let parts = all.root.children.iter().map(|n| json!({ "name": n.label(), "size": n.size, "files": n.files, "dir": n.is_dir }));
             json!({ "size": all.root.size, "files": all.root.files, "parts": parts.collect::<Vec<_>>() })
         }
-        other => bail!("The engine can't do {other}"),
+        other => match files::run(&job, other, v)? {
+            Some(done) => done,
+            None => match show::run(&job, other, v)? {
+                Some(done) => done,
+                None => near::run(&job, other, v)?.with_context(|| format!("The engine can't do {other}"))?,
+            },
+        },
     })
+}
+
+fn packing(v: &Value) -> archive::Options {
+    use archive::{Format, Level};
+    let format = match v["format"].as_str() {
+        Some("7z") => Format::SevenZ,
+        Some("tar") => Format::Tar,
+        Some("tar.gz" | "tgz") => Format::TarGz,
+        Some("tar.bz2") => Format::TarBz2,
+        Some("tar.xz") => Format::TarXz,
+        Some("tar.zst") => Format::TarZst,
+        _ => Format::Zip,
+    };
+    let level = match v["level"].as_str() {
+        Some("fast") => Level::Fast,
+        Some("best") => Level::Best,
+        _ => Level::default(),
+    };
+    let password = v["password"].as_str().filter(|p| !p.is_empty()).map(str::to_owned);
+    archive::Options { format, level, password, split: v["split"].as_u64().filter(|s| *s > 0), ..Default::default() }
+}
+
+/// Pictures and other things that are no text: a 1 and the bytes, or a 0 and what went wrong.
+pub fn bytes(what: &str, args: &str) -> Vec<u8> {
+    let work = || show::bytes(what, &serde_json::from_str(args).map_err(|e| anyhow!(e))?);
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err(anyhow!("The engine stopped unexpectedly")));
+    let (first, rest) = match done {
+        Ok(all) => (1, all),
+        Err(e) => (0, format!("{e:#}").into_bytes()),
+    };
+    let mut out = Vec::with_capacity(rest.len() + 1);
+    out.push(first);
+    out.extend(rest);
+    out
 }
 
 /// The answer as text: `{"ok": …}`, or `{"error": …}` with `"locked"` when a password is missing or wrong.
@@ -227,7 +273,7 @@ pub fn steer(id: i64, what: &str) {
 mod java {
     use jni::JNIEnv;
     use jni::objects::{JClass, JString};
-    use jni::sys::{jlong, jstring};
+    use jni::sys::{jbyteArray, jlong, jstring};
 
     fn read(env: &mut JNIEnv, s: &JString) -> String {
         env.get_string(s).map(Into::into).unwrap_or_default()
@@ -241,6 +287,12 @@ mod java {
     pub extern "system" fn Java_com_blackshadowde_foldo_engine_Native_call<'a>(mut env: JNIEnv<'a>, _: JClass<'a>, id: jlong, what: JString<'a>, args: JString<'a>) -> jstring {
         let (what, args) = (read(&mut env, &what), read(&mut env, &args));
         give(&env, super::answer(id, &what, &args))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_blackshadowde_foldo_engine_Native_bytes<'a>(mut env: JNIEnv<'a>, _: JClass<'a>, what: JString<'a>, args: JString<'a>) -> jbyteArray {
+        let (what, args) = (read(&mut env, &what), read(&mut env, &args));
+        env.byte_array_from_slice(&super::bytes(&what, &args)).map_or(std::ptr::null_mut(), |a| a.into_raw())
     }
 
     #[unsafe(no_mangle)]
@@ -301,6 +353,111 @@ mod tests {
         assert!(!dir.path().join("b/a").exists());
         ok(10, "delete", json!({ "sources": [at("out")] }));
         assert!(!dir.path().join("out").exists());
+    }
+
+    #[test]
+    fn changes_many_and_takes_them_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+        for n in ["b 1.txt", "b 2.txt", "b 10.txt"] {
+            std::fs::write(at(n), n).unwrap();
+        }
+        let all = json!([at("b 1.txt"), at("b 2.txt"), at("b 10.txt")]);
+        let plan = ok(40, "renamePlan", json!({ "sources": all, "template": "Trip {nn}", "case": "upper" }));
+        assert_eq!(plan["lines"][1]["name"], "TRIP 02.txt");
+        let pairs: Vec<Value> = plan["lines"].as_array().unwrap().iter().map(|l| json!([l["old"], at(l["name"].as_str().unwrap())])).collect();
+        let done = ok(41, "rename", json!({ "pairs": pairs }));
+        assert!(dir.path().join("TRIP 03.txt").exists(), "{done}");
+        ok(42, "undo", json!({ "undo": done["undo"] }));
+        assert!(dir.path().join("b 10.txt").exists());
+        ok(43, "duplicate", json!({ "sources": [at("b 1.txt")] }));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
+        ok(44, "dates", json!({ "sources": [at("b 1.txt")], "modified": { "at": 1_000_000_000 } }));
+        let sums = ok(45, "sums", json!({ "file": at("b 2.txt") }));
+        assert_eq!(sums["sums"][2][1].as_str().unwrap().len(), 64);
+        let list = ok(46, "below", json!({ "root": dir.path() }));
+        assert_eq!(list["entries"].as_array().unwrap().len(), 4);
+        ok(47, "listing", json!({ "to": at("list.csv"), "title": "x", "form": "csv", "head": ["Name", "Size"], "rows": [["a", "1"]] }));
+        std::fs::create_dir_all(at("l")).unwrap();
+        std::fs::create_dir_all(at("r")).unwrap();
+        std::fs::write(at("l/new.txt"), "one\ntwo\nthree\n").unwrap();
+        let two = ok(48, "compare", json!({ "left": at("l"), "right": at("r") }));
+        assert_eq!(two["found"][0]["act"], "copy");
+        ok(49, "bringInStep", json!({ "left": at("l"), "right": at("r"), "ticked": ["new.txt"] }));
+        std::fs::write(at("r/new.txt"), "one\n2\nthree\n").unwrap();
+        let rows = ok(50, "diff", json!({ "left": at("l/new.txt"), "right": at("r/new.txt") }));
+        assert_eq!(rows["rows"][1]["k"], "changed");
+        assert!(ok(51, "map", json!({ "root": dir.path() }))["size"].as_u64().unwrap() > 0);
+    }
+
+    #[test]
+    fn shows_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+        std::fs::write(at("a.md"), "# Plan\n\nSome **bold** words with a [link](https://example.org).\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n").unwrap();
+        let d = ok(60, "show", json!({ "file": at("a.md") }));
+        assert_eq!(d["as"], "paper");
+        let all = ok(61, "blocks", json!({ "open": d["open"], "from": 0, "count": 50 }));
+        let text = all.to_string();
+        assert!(text.contains("Plan") && text.contains("table") && text.contains("example.org"), "{text}");
+        ok(62, "close", json!({ "open": d["open"] }));
+
+        std::fs::write(at("a.csv"), "name,size\nx,12\ny,40\n").unwrap();
+        let d = ok(63, "show", json!({ "file": at("a.csv") }));
+        assert_eq!((d["as"].as_str(), d["sheets"][0]["rows"].as_u64()), (Some("sheets"), Some(3)));
+        ok(64, "setCell", json!({ "file": at("a.csv"), "row": 1, "column": 1, "text": "13" }));
+        assert!(std::fs::read_to_string(at("a.csv")).unwrap().contains("x,13"));
+
+        std::fs::write(at("a.json"), r#"{"name": "Foldo", "list": [1, 2, {"deep": true}]}"#).unwrap();
+        let d = ok(65, "show", json!({ "file": at("a.json") }));
+        let kids = ok(66, "kids", json!({ "open": d["open"] }));
+        assert_eq!((kids["kids"][0]["key"].as_str(), kids["kids"][1]["folds"].as_bool()), (Some("name"), Some(true)));
+        assert_eq!(ok(67, "kids", json!({ "open": d["open"], "of": kids["kids"][1]["id"] }))["all"], 3);
+
+        std::fs::write(at("a.txt"), "first\r\nsecond\r\n").unwrap();
+        assert_eq!(ok(68, "show", json!({ "file": at("a.txt") }))["as"], "text");
+        let t = ok(69, "text", json!({ "file": at("a.txt") }));
+        assert_eq!(t["text"], "first\nsecond\n");
+        ok(70, "save", json!({ "open": t["open"], "text": "new\nsecond\n" }));
+        assert_eq!(std::fs::read(at("a.txt")).unwrap(), b"new\r\nsecond\r\n");
+
+        std::fs::write(at("a.stl"), "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n").unwrap();
+        let m = ok(71, "show", json!({ "file": at("a.stl") }));
+        assert_eq!(m["triangles"], 1);
+        let picture = bytes("model", &json!({ "open": m["open"], "w": 64, "h": 48 }).to_string());
+        assert_eq!((picture[0], picture.len()), (1, 1 + 9 + 64 * 48 * 4));
+
+        std::fs::write(at("a.vcf"), "BEGIN:VCARD\nVERSION:3.0\nFN:Mira Holt\nTEL;TYPE=CELL:123\nEND:VCARD\n").unwrap();
+        assert_eq!(ok(72, "show", json!({ "file": at("a.vcf") }))["contacts"][0]["name"], "Mira Holt");
+        std::fs::write(at("a.ics"), "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Dinner\nDTSTART:20270105T190000Z\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+        assert_eq!(ok(73, "show", json!({ "file": at("a.ics") }))["events"][0]["title"], "Dinner");
+        std::fs::write(at("a.eml"), "From: Mira <mira@example.org>\nTo: you@example.org\nSubject: Hello\n\nSome words\n").unwrap();
+        assert_eq!(ok(74, "show", json!({ "file": at("a.eml") }))["title"], "Hello");
+        std::fs::write(at("a.srt"), "1\n00:00:01,000 --> 00:00:02,500\nHi there\n").unwrap();
+        assert_eq!(ok(75, "subtitles", json!({ "file": at("a.srt") }))["lines"][0], json!([1000, 2500, "Hi there"]));
+        std::fs::write(at("a.bin"), [0u8, 200, 3, 7, 0, 1, 255, 9].repeat(200)).unwrap();
+        assert_eq!(ok(76, "show", json!({ "file": at("a.bin") }))["as"], "bytes");
+    }
+
+    #[test]
+    fn changes_archives() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+        std::fs::write(at("one.txt"), "one").unwrap();
+        std::fs::write(at("two.txt"), "two").unwrap();
+        ok(80, "pack", json!({ "sources": [at("one.txt")], "to": at("a.zip"), "level": "best" }));
+        ok(81, "changeArchive", json!({ "file": at("a.zip"), "how": "add", "sources": [at("two.txt")], "into": "" }));
+        assert_eq!(ok(82, "test", json!({ "file": at("a.zip") }))["files"], 2);
+        ok(83, "repack", json!({ "file": at("a.zip"), "to": at("a.7z"), "format": "7z" }));
+        assert_eq!(ok(84, "details", json!({ "file": at("a.7z") }))["files"], 2);
+        ok(85, "changeArchive", json!({ "file": at("a.zip"), "how": "remove", "members": ["one.txt"] }));
+        assert_eq!(ok(86, "entries", json!({ "file": at("a.zip") }))["entries"].as_array().unwrap().len(), 1);
+        std::fs::write(at("large.dat"), vec![5; 3000]).unwrap();
+        let parts = ok(87, "split", json!({ "file": at("large.dat"), "size": 1000 }));
+        assert_eq!(parts["made"].as_array().unwrap().len(), 3);
+        std::fs::remove_file(at("large.dat")).unwrap();
+        ok(88, "join", json!({ "file": parts["made"][0] }));
+        assert_eq!(std::fs::metadata(at("large.dat")).unwrap().len(), 3000);
     }
 
     #[test]

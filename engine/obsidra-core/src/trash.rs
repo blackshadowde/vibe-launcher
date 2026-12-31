@@ -84,8 +84,26 @@ fn drive_can(top: &Path, uid: u32, create: bool) -> Option<PathBuf> {
     Some(top.join(format!(".Trash-{uid}"))).filter(|p| ok(p))
 }
 
+/// Foldo: where Android has the drive that `path` is on. Its storage can't be asked for a mount point that may be
+/// written to, and a can in the folder of the app would mean copying everything twice.
+#[cfg(target_os = "android")]
+fn android_drive(path: &Path) -> Option<PathBuf> {
+    let mut parts = path.strip_prefix("/storage").ok()?.components();
+    let first = parts.next()?;
+    let top = Path::new("/storage").join(first);
+    Some(if first.as_os_str() == "emulated" { top.join(parts.next()?) } else { top })
+}
+
 /// The can for something whose real path is `path`.
 fn can_for(path: &Path) -> io::Result<Can> {
+    #[cfg(target_os = "android")]
+    if only_can().is_none()
+        && let Some(top) = android_drive(path)
+    {
+        let dir = top.join(".Foldo/Old");
+        std::fs::create_dir_all(&dir)?;
+        return Ok(Can { dir, top: None });
+    }
     let home = home_can()?;
     DirBuilder::new().recursive(true).mode(0o700).create(&home)?;
     let is_home = only_can().is_some() || std::fs::symlink_metadata(path)?.dev() == std::fs::metadata(&home)?.dev();
