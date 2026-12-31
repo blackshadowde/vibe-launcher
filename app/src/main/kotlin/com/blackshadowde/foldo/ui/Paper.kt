@@ -645,7 +645,8 @@ private fun ShapeOn(
         if (brush != null || line != null) {
             Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = if (s.getBoolean("fx")) -1f else 1f; scaleY = if (s.getBoolean("fy")) -1f else 1f }) {
                 val own = path ?: Path().apply { addRect(androidx.compose.ui.geometry.Rect(0f, 0f, w, h)) }
-                withTransform({ scale(by * density, by * density, Offset.Zero) }) {
+                val dots = density
+                withTransform({ scale(by * dots, by * dots, Offset.Zero) }) {
                     if (brush != null) drawPath(own, brush)
                     if (line != null) drawPath(own, Color(0xFF000000 or line.getLong(1)).copy(alpha = line.getDouble(2).toFloat()), style = Stroke(line.getDouble(0).toFloat().coerceAtLeast(0.4f)))
                 }

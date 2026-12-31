@@ -150,26 +150,26 @@ class Work(
         /** What happens to names that are taken: "both", "replace" or "skip". */
         taken: String = "both",
         onDone: (List<String>) -> Unit,
-    ) = add(Task(if (move) Doing.Move else Doing.Copy, sources, to, json("sources" to sources.map { it.path }, "to" to to, "taken" to taken), onDone))
+    ) = add(Task(if (move) Doing.Move else Doing.Copy, sources, to, json("sources" to sources.map { it.path }, "to" to to, "taken" to taken), onDone = onDone))
 
     fun pack(
         sources: List<Item>,
         file: String,
         how: Packing,
         onDone: (List<String>) -> Unit,
-    ) = add(Task(Doing.Pack, sources, File(file).parent, json("sources" to sources.map { it.path }, "to" to file, "format" to how.format, "password" to how.password, "level" to how.level, "split" to how.split), onDone))
+    ) = add(Task(Doing.Pack, sources, File(file).parent, json("sources" to sources.map { it.path }, "to" to file, "format" to how.format, "password" to how.password, "level" to how.level, "split" to how.split), onDone = onDone))
 
     fun extract(
         archive: Item,
         to: String,
         members: List<String> = emptyList(),
         onDone: (List<String>) -> Unit,
-    ) = add(Task(Doing.Extract, listOf(archive), to, json("file" to archive.path, "to" to to, "members" to members), onDone))
+    ) = add(Task(Doing.Extract, listOf(archive), to, json("file" to archive.path, "to" to to, "members" to members), onDone = onDone))
 
     fun delete(
         sources: List<Item>,
         onDone: (List<String>) -> Unit,
-    ) = add(Task(Doing.Delete, sources, null, json("sources" to sources.map { it.path }), onDone))
+    ) = add(Task(Doing.Delete, sources, null, json("sources" to sources.map { it.path }), onDone = onDone))
 
     fun add(task: Task) {
         waiting += task
