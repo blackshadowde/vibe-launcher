@@ -273,6 +273,7 @@ mod tests {
         std::fs::create_dir(at("b")).unwrap();
         std::fs::write(at("a/one.txt"), "an invoice for March").unwrap();
         std::fs::write(at("a/deep/two.txt"), "something else").unwrap();
+        std::fs::write(at("a/deep/photo.jpg"), vec![7; 9000]).unwrap();
 
         ok(1, "copy", json!({ "sources": [at("a")], "to": at("b") }));
         assert_eq!(std::fs::read_to_string(at("b/a/deep/two.txt")).unwrap(), "something else");

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The back of the folder -->
+    <path android:fillColor="#FFF08D7C"
+        android:pathData="M27 42a7 7 0 0 1 7-7h11.500c5 0 5 4.500 9.500 4.500H74a7 7 0 0 1 7 7V69a7 7 0 0 1-7 7H34a7 7 0 0 1-7-7z" />
+    <!-- A picture looking out -->
+    <group android:pivotX="54" android:pivotY="50" android:rotation="-5">
+        <path android:pathData="M37 33h34a4 4 0 0 1 4 4v26H33V37a4 4 0 0 1 4-4z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="54" android:startY="33" android:endX="54" android:endY="63">
+                    <item android:offset="0" android:color="#FF4C2F86" />
+                    <item android:offset="0.55" android:color="#FFE8726A" />
+                    <item android:offset="1" android:color="#FFFFCE93" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FFFFF0C2" android:pathData="M58.200 43.500a4.300 4.300 0 1 0 8.600 0a4.300 4.300 0 1 0-8.600 0z" />
+        <path android:fillColor="#FF6A2B5C" android:pathData="M33 55l11-9 10 9 8-6 13 10v4H33z" />
+    </group>
+    <!-- The frosted front -->
+    <path android:pathData="M27 57a7 7 0 0 1 7-7h40a7 7 0 0 1 7 7v13a7 7 0 0 1-7 7H34a7 7 0 0 1-7-7z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="50" android:endX="54" android:endY="77">
+                <item android:offset="0" android:color="#D9FFC7B5" />
+                <item android:offset="1" android:color="#F2FF9C86" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#B3FFFFFF" android:strokeWidth="1.100" android:strokeLineCap="round" android:pathData="M28.200 54.500a6.600 6.600 0 0 1 6-3.900h39.600a6.600 6.600 0 0 1 6 3.900" />
+</vector>

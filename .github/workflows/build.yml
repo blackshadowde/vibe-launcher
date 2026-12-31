@@ -47,3 +47,104 @@ jobs:
           path: |
             engine.log
             engine/Cargo.lock
+
+  check:
+    if: inputs.type == 'check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and draw the screens
+        run: set -o pipefail; ./gradlew :app:testDebugUnitTest --continue --stacktrace 2>&1 | tee check.log
+      # On a branch of their own, which only ever holds the last ones, so that they open on a phone.
+      - name: Put the pictures on the branch screens
+        if: always()
+        run: |
+          [ -d app/build/screens ] || exit 0
+          cp -r app/build/screens "$RUNNER_TEMP/screens" && cd "$RUNNER_TEMP/screens"
+          git init -q -b screens
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
+          git add . && git commit -q -m "Screens of ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screens
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Foldo-screens
+          path: |
+            app/build/screens
+            check.log
+          if-no-files-found: warn
+
+  release:
+    if: inputs.type == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: engine-${{ hashFiles('engine/Cargo.lock', 'engine/**/Cargo.toml') }}
+          restore-keys: engine-
+
+      - name: Build the engine
+        run: engine/build-android.sh
+
+      # The key exists only during this run, outside of the folder that is built.
+      - name: Get the own key
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          PASSWORD=$(printf '%s' "$PASSWORD" | tr -d '\r\n' | sed 's/^ *//; s/ *$//')
+          if [ -n "$KEY" ] && [ -n "$PASSWORD" ]; then
+            echo "$KEY" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/own.jks"
+            ALIAS=$(PASSWORD="$PASSWORD" keytool -list -keystore "$RUNNER_TEMP/own.jks" -storepass:env PASSWORD 2>/dev/null | sed -n 's/^\([^,]*\),.*PrivateKeyEntry.*/\1/p' | head -1)
+            if [ -z "$ALIAS" ]; then echo "::error::The key can't be opened. Look at ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD."; exit 1; fi
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/own.jks" >> "$GITHUB_ENV"
+            echo "SIGNING_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+            echo "Signed with your own key." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$PUBLISH" = true ]; then
+            echo "::error::Publishing needs your own key in the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD."; exit 1
+          else
+            echo "Signed with the test key. It installs over other test builds only." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build
+        env:
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee build.log
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p out && cp app/build/outputs/apk/release/app-release.apk "out/Foldo-$VERSION.apk"
+          ls -la out && unzip -l "out/Foldo-$VERSION.apk" | grep libfoldo
+
+      - name: Keep the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Foldo
+          path: out/*.apk
+
+      - name: Publish
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION-foldo" out/*.apk --title "Foldo $VERSION" --target "$GITHUB_SHA" --notes-file CHANGELOG.md
