@@ -109,7 +109,7 @@ fun SearchScreen(
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             )
         }
-        if (query.trim().length >= 2) Box(Modifier.press("Keep this search") { onKeep(query.trim()) }.padding(8.dp)) { StarIcon(query.trim() in kept, 23.dp) }
+        if (query.trim().length >= 2) Box(Modifier.pressIcon("Keep this search") { onKeep(query.trim()) }.padding(8.dp)) { StarIcon(query.trim() in kept, 23.dp) }
         if (query.isNotEmpty()) RoundButton(Sign.Close, "Clear") { onSearch("", inside) }
     }
     Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
@@ -137,7 +137,7 @@ fun SearchScreen(
             Row(Modifier.press(depth = 0.98f) { onSearch(words, inside) }.fillMaxWidth().padding(start = 24.dp, end = 12.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 SignIcon(Sign.Search, 19.dp, Soft)
                 Words(words, 15.sp, FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
-                Box(Modifier.press("Forget this search") { onKeep(words) }.padding(12.dp)) { SignIcon(Sign.Close, 17.dp, Soft) }
+                Box(Modifier.pressIcon("Forget this search") { onKeep(words) }.padding(12.dp)) { SignIcon(Sign.Close, 17.dp, Soft) }
             }
         }
         return@Column

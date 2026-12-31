@@ -222,6 +222,13 @@ fun Modifier.press(
         )
     }
 
+/** The same for things that are only a picture, whose name nobody could hear otherwise. */
+fun Modifier.pressIcon(
+    label: String,
+    depth: Float = 0.94f,
+    onClick: () -> Unit,
+): Modifier = press(depth = depth, onClick = onClick).semantics { contentDescription = label }
+
 @Composable
 fun RoundButton(
     sign: Sign,

@@ -143,7 +143,7 @@ fun FloatingBar(
                     if (view.chosenBytes > 0) Words(sizeText(view.chosenBytes), 14.sp, color = Soft, modifier = Modifier.padding(start = 8.dp))
                     Box(Modifier.weight(1f))
                     Words("All", 15.sp, FontWeight.SemiBold, LocalTones.current.accent, modifier = Modifier.press { actions.all() }.padding(12.dp))
-                    Box(Modifier.press("Clear the selection") { actions.clear() }.padding(11.dp)) { SignIcon(Sign.Close, 20.dp) }
+                    Box(Modifier.pressIcon("Clear the selection") { actions.clear() }.padding(11.dp)) { SignIcon(Sign.Close, 20.dp) }
                 }
                 Row {
                     val each = Modifier.weight(1f)
@@ -165,7 +165,7 @@ fun FloatingBar(
                         Words("${if (view.held.move) "Move" else "Copy"} ${if (view.held.items.size == 1) view.held.items[0].name else countText(view.held.items.size, "item")}", 15.sp, FontWeight.SemiBold, lines = 1)
                         Words(if (view.canPut) "Into this folder" else "Open the folder it should go to", 13.sp, color = Soft, lines = 1)
                     }
-                    Box(Modifier.press("Cancel") { actions.drop() }.padding(11.dp)) { SignIcon(Sign.Close, 20.dp) }
+                    Box(Modifier.pressIcon("Cancel") { actions.drop() }.padding(11.dp)) { SignIcon(Sign.Close, 20.dp) }
                     if (view.canPut) WideButton("Put here") { actions.put() }
                 }
             }
@@ -189,7 +189,7 @@ fun TabRow(
         val on = i == view.tab
         Row(Modifier.press { actions.toTab(i) }.height(38.dp).then(if (on) Modifier.pane(RoundedCornerShape(19.dp), 0.22f) else Modifier).padding(start = 14.dp, end = if (on) 4.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(name, 14.sp, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) White else Soft, lines = 1, modifier = Modifier.widthIn(max = 130.dp))
-            if (on) Box(Modifier.press("Close this tab") { actions.closeTab(i) }.padding(9.dp)) { SignIcon(Sign.Close, 14.dp) }
+            if (on) Box(Modifier.pressIcon("Close this tab") { actions.closeTab(i) }.padding(9.dp)) { SignIcon(Sign.Close, 14.dp) }
         }
     }
 }
@@ -206,7 +206,7 @@ private fun Mini(
         Words("${task.doing.now} ${task.what}", 15.sp, FontWeight.SemiBold, lines = 1)
         Words(progressText(task) + if (waiting > 0) ", $waiting waiting" else "", 13.sp, color = Soft, lines = 1)
     }
-    if (task.canPause) Box(Modifier.press(if (task.paused) "Go on" else "Pause") { actions.pause(task, !task.paused) }.padding(11.dp)) { SignIcon(if (task.paused) Sign.Play else Sign.Pause, 22.dp) }
+    if (task.canPause) Box(Modifier.pressIcon(if (task.paused) "Go on" else "Pause") { actions.pause(task, !task.paused) }.padding(11.dp)) { SignIcon(if (task.paused) Sign.Play else Sign.Pause, 22.dp) }
 }
 
 fun progressText(task: Task): String {
@@ -278,7 +278,7 @@ fun CopyingScreen(
                 Title("Up next")
                 for (next in waiting.take(5)) {
                     ItemRow(next.sources[0].copy(name = next.what), "${next.doing.now}${if (next.place.isNotEmpty()) " to ${next.place}" else ""}") {
-                        Box(Modifier.press("Take it out") { onStop(next) }.padding(11.dp)) { SignIcon(Sign.Close, 18.dp) }
+                        Box(Modifier.pressIcon("Take it out") { onStop(next) }.padding(11.dp)) { SignIcon(Sign.Close, 18.dp) }
                     }
                 }
             }

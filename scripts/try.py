@@ -37,9 +37,10 @@ def nodes():
             continue
         out = []
         for one in re.findall(r"<node [^>]*>", text):
-            g = lambda key: html.unescape(re.search(f' {key}="([^"]*)"', one)[1])
+            said = dict(re.findall(r' ([\w-]+)="([^"]*)"', one))
+            g = lambda key: html.unescape(said.get(key, ""))
             box = re.findall(r"\d+", g("bounds"))
-            if g("package") == APP or g("package") == "android":
+            if len(box) == 4 and (g("package") == APP or g("package") == "android"):
                 out.append((g("text"), g("content-desc"), *box))
         return out
     return []
@@ -280,7 +281,8 @@ tap("file2.7z", up=60)
 time.sleep(1.5)
 shot("26-password")
 expect("Password for", "The packed file")
-back(2)
+start()
+seek("Work")
 tap("Change the view")
 shot("27-view")
 tap("Compact list")

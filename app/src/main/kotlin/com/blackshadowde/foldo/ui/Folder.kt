@@ -216,11 +216,11 @@ private fun Head(
                 }
                 Box(Modifier.weight(1f))
             }
-            if (!view.archive) Box(Modifier.press("Filter by name") { actions.filter(if (view.filter == null) "" else null) }.padding(10.dp)) { SignIcon(Sign.Filter, 22.dp) }
-            Box(Modifier.press("Change the view") { actions.look() }.padding(10.dp)) { SignIcon(signOf(view.look), 22.dp) }
+            if (!view.archive) Box(Modifier.pressIcon("Filter by name") { actions.filter(if (view.filter == null) "" else null) }.padding(10.dp)) { SignIcon(Sign.Filter, 22.dp) }
+            Box(Modifier.pressIcon("Change the view") { actions.look() }.padding(10.dp)) { SignIcon(signOf(view.look), 22.dp) }
         }
         if (view.filter != null) {
-            Input(view.filter, "Part of the name, or *.jpg", Modifier.padding(end = 8.dp, top = 2.dp), focus = view.filter.isEmpty(), sign = Sign.Filter, end = { Box(Modifier.press("Close") { actions.filter(null) }.padding(12.dp)) { SignIcon(Sign.Close, 18.dp) } }) { actions.filter(it) }
+            Input(view.filter, "Part of the name, or *.jpg", Modifier.padding(end = 8.dp, top = 2.dp), focus = view.filter.isEmpty(), sign = Sign.Filter, end = { Box(Modifier.pressIcon("Close") { actions.filter(null) }.padding(12.dp)) { SignIcon(Sign.Close, 18.dp) } }) { actions.filter(it) }
         }
     }
 }

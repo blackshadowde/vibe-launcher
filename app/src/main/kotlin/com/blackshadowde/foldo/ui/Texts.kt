@@ -155,6 +155,7 @@ private fun loud(line: String): Color? {
 }
 
 /** Text to read, and to change when it isn't too long. */
+@OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
 @Composable
 fun TextView(
     app: AppState,
@@ -172,7 +173,7 @@ fun TextView(
     var bare by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val open = text?.optLong("open") ?: 0
-    DisposableEffect(open) { onDispose { if (open > 0) scope.launch { runCatching { Engine.run("close", "open" to open) } } } }
+    DisposableEffect(open) { onDispose { if (open > 0) kotlinx.coroutines.GlobalScope.launch { runCatching { Engine.run("close", "open" to open) } } } }
     val whole = text?.getString("text")
     val save = { anyway: Boolean ->
         val now = edited
@@ -338,8 +339,9 @@ fun PdfView(
     ends: @Composable RowScope.() -> Unit,
 ) {
     val got by produceState<Result<Pages>?>(null, item) { value = withContext(Dispatchers.IO) { runCatching { Pages(item.file) } } }
-    DisposableEffect(got) { onDispose { got?.getOrNull()?.close() } }
     val pages = got?.getOrNull()
+    // Closes the one that was open here, not the one that is open by then.
+    DisposableEffect(pages) { onDispose { pages?.close() } }
     var dark by remember { mutableStateOf(app.prefs.darkPaper) }
     var beside by remember { mutableStateOf(false) }
     val state = rememberLazyListState()

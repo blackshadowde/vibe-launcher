@@ -353,10 +353,10 @@ private fun Buttons(
     large: Boolean,
 ) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
     if (view.many) RoundButton(Sign.Back, "The one before") { actions.step(-1) }
-    Box(Modifier.press("Ten seconds back") { actions.seek(view.at - 10_000) }.padding(10.dp)) { Words("-10", 16.sp, FontWeight.ExtraBold) }
+    Box(Modifier.pressIcon("Ten seconds back") { actions.seek(view.at - 10_000) }.padding(10.dp)) { Words("-10", 16.sp, FontWeight.ExtraBold) }
     val side = if (large) 84.dp else 64.dp
-    Box(Modifier.press(if (view.playing) "Pause" else "Play") { actions.toggle() }.size(side).clip(if (view.playing) Blob.Cookie else CircleShape).background(LocalTones.current.accent), contentAlignment = Alignment.Center) { SignIcon(if (view.playing) Sign.Pause else Sign.Play, side * 0.42f, LocalTones.current.onAccent) }
-    Box(Modifier.press("Ten seconds on") { actions.seek(view.at + 10_000) }.padding(10.dp)) { Words("+10", 16.sp, FontWeight.ExtraBold) }
+    Box(Modifier.pressIcon(if (view.playing) "Pause" else "Play") { actions.toggle() }.size(side).clip(if (view.playing) Blob.Cookie else CircleShape).background(LocalTones.current.accent), contentAlignment = Alignment.Center) { SignIcon(if (view.playing) Sign.Pause else Sign.Play, side * 0.42f, LocalTones.current.onAccent) }
+    Box(Modifier.pressIcon("Ten seconds on") { actions.seek(view.at + 10_000) }.padding(10.dp)) { Words("+10", 16.sp, FontWeight.ExtraBold) }
     if (view.many) RoundButton(Sign.Move, "The next one") { actions.step(1) }
 }
 

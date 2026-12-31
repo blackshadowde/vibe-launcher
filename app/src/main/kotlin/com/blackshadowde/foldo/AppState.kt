@@ -373,6 +373,8 @@ class AppState(
                 throw e
             } catch (e: Locked) {
                 val page = open.page as Page.Packed
+                open.items = emptyList()
+                open.problem = "This archive is locked with a password. Go back and open it again to type it."
                 askPassword(page.archive, e.wrong) { load(open) }
             } catch (e: Exception) {
                 open.items = emptyList()

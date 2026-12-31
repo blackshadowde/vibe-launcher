@@ -188,13 +188,13 @@ fun MarkSheet(
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         for (tint in Tint.entries) {
             val on = tint in tints
-            Box(Modifier.press(tint.label) { tints = if (on) tints - tint else tints + tint }.size(46.dp).clip(if (on) Blob.Cookie else CircleShape).background(Color(tint.rgb)), contentAlignment = Alignment.Center) {
+            Box(Modifier.pressIcon(tint.label) { tints = if (on) tints - tint else tints + tint }.size(46.dp).clip(if (on) Blob.Cookie else CircleShape).background(Color(tint.rgb)), contentAlignment = Alignment.Center) {
                 if (on) SignIcon(Sign.Check, 21.dp, Color(0xFF1A1A22))
             }
         }
     }
     Row(Modifier.padding(vertical = 12.dp).fillMaxWidth(), Arrangement.Center) {
-        for (n in 1..5) Box(Modifier.press("$n stars") { stars = if (stars == n) 0 else n }.padding(8.dp)) { StarIcon(n <= stars, 30.dp) }
+        for (n in 1..5) Box(Modifier.pressIcon("$n stars") { stars = if (stars == n) 0 else n }.padding(8.dp)) { StarIcon(n <= stars, 30.dp) }
     }
     if (items.size == 1) Input(comment, "Comment", lines = 4) { comment = it }
     SheetEnd("Save", onClose) {

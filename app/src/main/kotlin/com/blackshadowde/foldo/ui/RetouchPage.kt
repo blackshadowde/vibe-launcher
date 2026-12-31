@@ -251,7 +251,7 @@ fun RetouchScreen(
             }
             Tool.Pen -> {
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) {
-                    for (c in Inks) Box(Modifier.press("Colour") { ink = c }.size(38.dp).clip(if (c == ink) Blob.Cookie else CircleShape).background(Color(c)).then(if (c == ink) Modifier else Modifier.border(1.dp, Color(0x55FFFFFF), CircleShape)))
+                    for (c in Inks) Box(Modifier.pressIcon("Colour") { ink = c }.size(38.dp).clip(if (c == ink) Blob.Cookie else CircleShape).background(Color(c)).then(if (c == ink) Modifier else Modifier.border(1.dp, Color(0x55FFFFFF), CircleShape)))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Words("Thickness", 13.sp, color = Soft, modifier = Modifier.width(82.dp))

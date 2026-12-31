@@ -220,7 +220,7 @@ fun ShelfScreen(
         }
     }
     items(items, key = { it.path }) { item ->
-        ItemRow(item, item.file.parentFile?.name.orEmpty(), Modifier.press(depth = 0.98f) { onOpen(item) }.padding(start = 20.dp, end = 8.dp)) { Box(Modifier.press("Take it off") { onTake(item) }.padding(12.dp)) { SignIcon(Sign.Close, 18.dp, Soft) } }
+        ItemRow(item, item.file.parentFile?.name.orEmpty(), Modifier.press(depth = 0.98f) { onOpen(item) }.padding(start = 20.dp, end = 8.dp)) { Box(Modifier.pressIcon("Take it off") { onTake(item) }.padding(12.dp)) { SignIcon(Sign.Close, 18.dp, Soft) } }
     }
 }
 

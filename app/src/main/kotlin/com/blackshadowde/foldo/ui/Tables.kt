@@ -247,8 +247,8 @@ fun DatabaseView(
 ) {
     val app = LocalApp.current
     val base by produceState<Result<SQLiteDatabase>?>(null, item) { value = withContext(Dispatchers.IO) { runCatching { SQLiteDatabase.openDatabase(item.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS) { } } } }
-    DisposableEffect(base) { onDispose { base?.getOrNull()?.close() } }
     val db = base?.getOrNull()
+    DisposableEffect(db) { onDispose { db?.close() } }
     val tables by produceState<Result<List<Table>>?>(null, db) { if (db != null) value = withContext(Dispatchers.IO) { runCatching { tablesOf(db) } } }
     var at by remember { mutableStateOf(0) }
     val all = tables?.getOrNull()
