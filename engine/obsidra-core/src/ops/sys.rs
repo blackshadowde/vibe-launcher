@@ -35,7 +35,7 @@ pub fn exists(path: &Path) -> bool {
 
 /// Renames, never over something that is already there.
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
-    let go = || match renameat2(from, to, libc::RENAME_NOREPLACE) {
+    let go = || match renameat2(from, to, libc::RENAME_NOREPLACE as u32) {
         // FAT, exFAT on older kernels, NFS and FUSE know no flags.
         Err(e) if is(&e, &NO_FLAGS) => {
             if exists(to) {
@@ -63,7 +63,7 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Swaps two paths in one step; false when the filesystem can't.
 pub fn exchange(a: &Path, b: &Path) -> io::Result<bool> {
-    match renameat2(a, b, libc::RENAME_EXCHANGE) {
+    match renameat2(a, b, libc::RENAME_EXCHANGE as u32) {
         Ok(()) => Ok(true),
         Err(e) if is(&e, &NO_FLAGS) => Ok(false),
         Err(e) => Err(e),

@@ -498,13 +498,19 @@ fn drain(to: &File, pos: u64, sent: &mut u64, cx: &Cx) -> io::Result<()> {
     if !cx.behind.load(Relaxed) || pos < *sent + STEP {
         return Ok(());
     }
-    let ask = |from: u64, len: u64, how| {
-        // SAFETY: the descriptor is open. This only moves pages that are written anyway.
-        sys::check(unsafe { libc::sync_file_range(to.as_raw_fd(), from as _, len as _, how) } as i64)
+    // Foldo: Android offers nothing finer for apps, so everything written up to here is waited for.
+    #[cfg(target_os = "android")]
+    let done = to.sync_data();
+    #[cfg(not(target_os = "android"))]
+    let done = {
+        let ask = |from: u64, len: u64, how| {
+            // SAFETY: the descriptor is open. This only moves pages that are written anyway.
+            sys::check(unsafe { libc::sync_file_range(to.as_raw_fd(), from as _, len as _, how) } as i64)
+        };
+        let before = sent.saturating_sub(STEP);
+        ask(*sent, pos - *sent, libc::SYNC_FILE_RANGE_WRITE)
+            .and_then(|_| ask(before, *sent - before, libc::SYNC_FILE_RANGE_WAIT_BEFORE | libc::SYNC_FILE_RANGE_WRITE | libc::SYNC_FILE_RANGE_WAIT_AFTER))
     };
-    let before = sent.saturating_sub(STEP);
-    let done = ask(*sent, pos - *sent, libc::SYNC_FILE_RANGE_WRITE)
-        .and_then(|_| ask(before, *sent - before, libc::SYNC_FILE_RANGE_WAIT_BEFORE | libc::SYNC_FILE_RANGE_WRITE | libc::SYNC_FILE_RANGE_WAIT_AFTER));
     *sent = pos;
     match done {
         // The kernel tells about a failed write once.

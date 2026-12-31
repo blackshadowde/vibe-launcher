@@ -902,7 +902,7 @@ pub(crate) fn place(from: &Path, dir: &Path, name: &OsStr) -> Result<PathBuf> {
         let to = dir.join(numbered(name, n, is_dir));
         let new = CString::new(to.as_os_str().as_bytes())?;
         // SAFETY: both strings end in NUL.
-        if unsafe { libc::renameat2(libc::AT_FDCWD, old.as_ptr(), libc::AT_FDCWD, new.as_ptr(), libc::RENAME_NOREPLACE) } == 0 {
+        if unsafe { libc::renameat2(libc::AT_FDCWD, old.as_ptr(), libc::AT_FDCWD, new.as_ptr(), libc::RENAME_NOREPLACE as _) } == 0 {
             return Ok(to);
         }
         let e = io::Error::last_os_error();
