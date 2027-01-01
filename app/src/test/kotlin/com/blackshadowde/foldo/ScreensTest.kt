@@ -17,11 +17,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -32,14 +36,20 @@ import com.blackshadowde.foldo.data.Thumbs
 import com.blackshadowde.foldo.data.View
 import com.blackshadowde.foldo.data.grouped
 import com.blackshadowde.foldo.engine.json
+import com.blackshadowde.foldo.share.Obstacle
+import com.blackshadowde.foldo.share.Peer
+import com.blackshadowde.foldo.share.Sending
+import com.blackshadowde.foldo.share.Shape
 import com.blackshadowde.foldo.ui.AskSheet
 import com.blackshadowde.foldo.ui.BarActions
 import com.blackshadowde.foldo.ui.BarView
 import com.blackshadowde.foldo.ui.Blocks
+import com.blackshadowde.foldo.ui.BrowserPage
 import com.blackshadowde.foldo.ui.Choice
 import com.blackshadowde.foldo.ui.CleanScreen
 import com.blackshadowde.foldo.ui.CopyingScreen
 import com.blackshadowde.foldo.ui.Evening
+import com.blackshadowde.foldo.ui.Flight
 import com.blackshadowde.foldo.ui.FloatingBar
 import com.blackshadowde.foldo.ui.FolderActions
 import com.blackshadowde.foldo.ui.FolderScreen
@@ -52,7 +62,13 @@ import com.blackshadowde.foldo.ui.LocalThumbs
 import com.blackshadowde.foldo.ui.LookScreen
 import com.blackshadowde.foldo.ui.Menu
 import com.blackshadowde.foldo.ui.MenuSheet
+import com.blackshadowde.foldo.ui.NearActions
+import com.blackshadowde.foldo.ui.NearScreen
+import com.blackshadowde.foldo.ui.NearView
 import com.blackshadowde.foldo.ui.Rail
+import com.blackshadowde.foldo.ui.ReceiveActions
+import com.blackshadowde.foldo.ui.ReceiveScreen
+import com.blackshadowde.foldo.ui.ReceiveView
 import com.blackshadowde.foldo.ui.ReviewScreen
 import com.blackshadowde.foldo.ui.SearchScreen
 import com.blackshadowde.foldo.ui.Sign
@@ -154,15 +170,7 @@ class ScreensTest {
             }
         }
         rule.mainClock.advanceTimeBy(1500)
-        val image =
-            rule.runOnUiThread {
-                val window = rule.activity.window
-                val copy = Bitmap.createBitmap(window.decorView.width, window.decorView.height, Bitmap.Config.ARGB_8888)
-                PixelCopy.request(window, copy, { }, Handler(Looper.getMainLooper()))
-                copy
-            }
-        File("build/screens").mkdirs()
-        File("build/screens/$name.jpg").outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        picture(name)
     }
 
     @Test fun welcome() = shoot("welcome", Evening) { WelcomeScreen(PaddingValues(30.dp)) {} }
@@ -279,7 +287,88 @@ class ScreensTest {
 
     @Test fun film() = shoot("film", tonesFor("alpine")) { com.blackshadowde.foldo.ui.FilmScreen(com.blackshadowde.foldo.ui.PlayView(thing("Drive up.mp4"), true, 41_000, 95_000, from = 20_000, until = 52_000), Still, PaddingValues(top = 30.dp), "We should turn back here") { androidx.compose.foundation.Image(photoOf("alpine"), null) } }
 
-    @Test fun near() = shoot("near", tonesFor("dusk")) { com.blackshadowde.foldo.ui.NearScreen(photos.take(3), "Ashish's phone", listOf(Device("a", "Work laptop", "Windows", "desktop"), Device("b", "Living room tablet", "Android", "mobile")), "http://192.168.1.23:8490/k3jd8s/", listOf(Visit("iPhone", "Ridge.jpg", 0.4f, false)), null, PaddingValues(top = 30.dp), {}, {}, {}, {}, {}) {} }
+    private val tablet = Peer("1", "MatePad", Shape.Tablet)
+    private val around = listOf(tablet, Peer("2", "Redmi Note 14", Shape.Phone), Peer("local:3", "Work laptop", Shape.Laptop))
+
+    private fun nearby(
+        chosen: List<Item> = photos.take(3),
+        sending: Sending = Sending.Idle,
+    ) = NearView("vivo X300", around, "Mountain trip", photos, chosen, sending, knock = true)
+
+    private val top = PaddingValues(top = 30.dp, bottom = 12.dp)
+
+    private val quiet = object : NearActions {}
+
+    @Test fun near() = shoot("near", tonesFor("dusk")) { NearScreen(nearby(), quiet, top, false) }
+
+    @Test fun nearNobody() = shoot("near-nobody", tonesFor("alpine")) { NearScreen(nearby(emptyList()).copy(devices = emptyList(), place = "Recent", files = mixed, obstacle = Obstacle.Permission), quiet, top, false) }
+
+    @Test fun nearAsking() = shoot("near-asking", tonesFor("dusk")) { NearScreen(nearby(sending = Sending.Asking(tablet, "4827")), quiet, top, false) }
+
+    @Test fun nearMoving() = shoot("near-moving", tonesFor("dusk")) { NearScreen(nearby(sending = Sending.Moving(tablet, 9_000_000, 17_100_000, 2)), quiet, top, false) }
+
+    @Test fun nearFailed() = shoot("near-failed", tonesFor("ember")) { NearScreen(nearby(sending = Sending.Failed(tablet, connected = true, why = Sending.Why.NoDirect)), quiet, top, false) }
+
+    /** The pictures in the air: gathered while the other side is asked, and drawn into the device once it said yes. */
+    @Test
+    fun nearFlight() {
+        rule.mainClock.autoAdvance = false
+        for (p in photos) thumbs.keep(p, Thumbs.SMALL, BitmapFactory.decodeFile(p.path).asImageBitmap())
+        var sending by mutableStateOf<Sending>(Sending.Idle)
+        val flight = Flight()
+        val actions =
+            object : NearActions {
+                override fun send(to: Peer) {
+                    sending = Sending.Asking(to, "4827")
+                }
+            }
+        rule.setContent { CompositionLocalProvider(LocalThumbs provides thumbs) { Wall(tonesFor("dusk")) { NearScreen(nearby(sending = sending), actions, top, false, flight) } } }
+        rule.mainClock.advanceTimeBy(800)
+        rule.onNodeWithContentDescription("Send to MatePad, Tablet").performClick()
+        rule.mainClock.advanceTimeBy(900)
+        org.junit.Assert.assertTrue("Nothing was lifted", flight.moving && flight.pieces.size == 3)
+        org.junit.Assert.assertFalse("It left before anybody said yes", flight.arrived)
+        picture("near-gathered")
+        rule.runOnUiThread { sending = Sending.Moving(tablet, 1_000_000, 17_100_000, null) }
+        rule.mainClock.advanceTimeBy(430)
+        picture("near-flying")
+        rule.mainClock.advanceTimeBy(1500)
+        org.junit.Assert.assertTrue("It never arrived", flight.arrived)
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun tabletNear() = shoot("tablet-near", tonesFor("alpine"), BarView(Page.Near(emptyList())), true) { NearScreen(nearby(sending = Sending.Moving(around[1], 11_000_000, 17_100_000, 2)).copy(came = Passed(false, "vivo X300", "12 photos", 60_000_000, now, null, emptyList()), arrived = photos.takeLast(3)), quiet, PaddingValues(), true) }
+
+    private val offer by lazy { ReceiveView("MatePad", Shape.Tablet, "4827", photos.take(3).map { it.copy(path = "") }, total = 17_100_000, into = "Mountain trip", canTrust = true) }
+
+    private fun receive(
+        name: String,
+        view: ReceiveView,
+    ) = shoot(name, tonesFor("snow")) { ReceiveScreen(view, true, PaddingValues(), object : ReceiveActions {}) {} }
+
+    @Test fun receiveAsk() = receive("receive-ask", offer)
+
+    @Test fun receiveFiles() = receive("receive-files", offer.copy(shape = Shape.Phone, from = "Redmi Note 14", items = mixed.takeLast(3).map { it.copy(path = "") }, canTrust = false))
+
+    @Test fun receiveMove() = receive("receive-move", offer.copy(step = ReceiveView.Step.Move, done = 9_000_000, secondsLeft = 4))
+
+    @Test fun receiveDone() = receive("receive-done", offer.copy(step = ReceiveView.Step.Done, items = photos.subList(1, 7)))
+
+    @Test fun browserPage() = shoot("near-browser", tonesFor("dusk")) { Box(Modifier.padding(30.dp)) { BrowserPage("http://192.168.1.23:8490/k3jd8s/", listOf(Visit("iPhone", "Ridge.jpg", 0.4f, false)), null, {}, {}) {} } }
+
+    private fun picture(name: String) {
+        val image =
+            rule.runOnUiThread {
+                val window = rule.activity.window
+                val copy = Bitmap.createBitmap(window.decorView.width, window.decorView.height, Bitmap.Config.ARGB_8888)
+                PixelCopy.request(window, copy, { }, Handler(Looper.getMainLooper()))
+                copy
+            }
+        File("build/screens").mkdirs()
+        File("build/screens/$name.jpg").outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+    }
+
 
     @Test fun far() = shoot("far", tonesFor("pines")) { com.blackshadowde.foldo.ui.FarScreen("Home server", com.blackshadowde.foldo.data.Server("1", "Home server", com.blackshadowde.foldo.data.Protocol.Smb, "192.168.1.20", 445, "", "", "/"), mixed, null, PaddingValues(top = 30.dp), {}, {}, {}, {}) {} }
 

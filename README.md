@@ -15,7 +15,9 @@ Colours come from your own pictures, panels are glass, and folders show what is 
 
 **Archives.** Zip, 7z, rar, tar and more than twenty other kinds open like folders. Pack zip, 7z and tar with a password or in parts, change what is in them, convert and test them.
 
-**Send and connect.** To devices in the same Wi-Fi that speak LocalSend, or to any browser with a link and a QR code. Windows shares, SFTP, FTP and WebDAV as folders.
+**Send nearby.** Devices around show up by themselves, also without a common Wi-Fi. Tap one, carry the files onto it, or knock both together. Works with Closeby, Quick Share and LocalSend, and with any browser through a link and a QR code. A transfer that breaks off goes on where it was. Files are only taken after a yes, into a folder of your choice.
+
+**Connect.** Windows shares, SFTP, FTP and WebDAV as folders.
 
 **Find and tidy.** Names, or words inside documents, with filters such as `ext:pdf`, `size:>10mb` and `modified:<7d`. A map of what takes the room, duplicates, large files, empty folders, and two folders compared and brought in step.
 
@@ -26,6 +28,8 @@ Needs Android 11 or newer, on a 64-bit device.
 - Tags, stars and comments are kept by the app, because Android's storage has no place for them. They move along with files that are moved in Foldo.
 - A part of a film begins at the last whole picture before the chosen moment, because it isn't packed anew.
 - The page for browsers and plain FTP aren't encrypted. Use them in networks you trust.
+- Others can only send to this device while the page *Nearby* is open, unless you switch on receiving while Foldo is closed.
+- Up to Android 12, the system asks for the location before devices nearby can be found. Foldo doesn't use it.
 - Passwords of servers are locked with a key that stays in the phone.
 
 ## Building
@@ -37,10 +41,11 @@ Actions, *Build Foldo*, *Run workflow*. `release` makes the app, `check` runs th
 | `app` | The app, in Kotlin with Jetpack Compose |
 | `engine/bridge` | What the app calls in the engine |
 | `engine/obsidra-core` | The engine: files, archives, search, documents, sharing |
+| `share` | Finding devices nearby and the transfer, the same as in Closeby |
 | `scripts` | The trial on a virtual phone |
 
 ## Licence
 
 Foldo is free software under the [GNU General Public License, version 3 or later](LICENSE).
 
-`engine/obsidra-core` comes from [Obsidra](https://github.com/maremon7415/obsidra) by maremon7415, version 0.3.1, under the [MIT licence](licenses/obsidra-MIT.txt), with small changes for Android that are marked with "Foldo:". The typeface is Google Sans Flex under the [SIL Open Font License](licenses/google-sans-flex-OFL.txt). The libraries of the app are listed in [licenses/app-libraries.md](licenses/app-libraries.md).
+`engine/obsidra-core` comes from [Obsidra](https://github.com/maremon7415/obsidra) by maremon7415, version 0.3.1, under the [MIT licence](licenses/obsidra-MIT.txt), with small changes for Android that are marked with "Foldo:". `share` comes from Closeby and in it from [Bada](https://github.com/kyujin-cho/Bada), copyright 2026 Bada contributors, under the GNU General Public License, version 3 or later, changed by blackshadowde since December 2026. The typeface is Google Sans Flex under the [SIL Open Font License](licenses/google-sans-flex-OFL.txt). The libraries of the app are listed in [licenses/app-libraries.md](licenses/app-libraries.md).

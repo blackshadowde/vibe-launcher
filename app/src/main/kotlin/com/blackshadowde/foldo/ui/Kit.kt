@@ -387,7 +387,7 @@ fun signOf(kind: Kind): Sign =
         Kind.App -> Sign.App
     }
 
-private fun paperOf(kind: Kind): Pair<Color, Color> =
+internal fun paperOf(kind: Kind): Pair<Color, Color> =
     when (kind) {
         Kind.Paper -> Color(0xFFDCE3FD) to Color(0xFF2B49B8)
         Kind.Table -> Color(0xFFD6EFE1) to Color(0xFF1C6E4A)

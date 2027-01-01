@@ -31,6 +31,8 @@ class FoldoApp : Application() {
         super.onCreate()
         Engine.start(cacheDir)
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(WorkService.CHANNEL, "Copying and packing", NotificationManager.IMPORTANCE_LOW))
+        // Also when the system only starts the receiver again.
+        state.nearby.prepare()
         // Files that were opened out of archives.
         scope.launch(Dispatchers.IO) { cacheDir.resolve("opened").deleteRecursively() }
     }
@@ -49,12 +51,12 @@ class WorkService : Service() {
     ): Int {
         val work = (application as FoldoApp).state.work
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        runCatching { ServiceCompat.startForeground(this, 1, notice(work.running), type) }
+        runCatching { ServiceCompat.startForeground(this, 1, notice(work.shown), type) }
         scope.launch {
             val shade = getSystemService(NotificationManager::class.java)
             while (isActive) {
                 delay(700)
-                val task = work.running ?: break
+                val task = work.shown ?: break
                 shade.notify(1, notice(task))
             }
             ServiceCompat.stopForeground(this@WorkService, ServiceCompat.STOP_FOREGROUND_REMOVE)

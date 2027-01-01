@@ -448,9 +448,22 @@ tap("file1.txt", long=True, up=60)
 tap("More", low=True)
 tap("Send nearby")
 time.sleep(2)
+shot("60-near")
+if not find("Allow"):
+    wrong.append("The page for devices nearby doesn't ask for its permissions")
+for right in ("NEARBY_WIFI_DEVICES", "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT"):
+    sh(f"pm grant {APP} android.permission.{right}")
+time.sleep(5)
+shot("61-near-allowed")
+if find("Allow"):
+    wrong.append("The page still asks for permissions that it has")
+tap("Name and settings", exact=False) if find("Name and settings", exact=False) else tap("Looking around as", exact=False)
+shot("62-near-settings")
+back()
+tap("iPhone, computer and other apps")
 tap("Page for any browser")
 time.sleep(3)
-shot("60-near")
+shot("63-near-browser")
 link = next((t for t, *_ in nodes() if t.startswith("http://")), None)
 if link:
     host, port, token = re.match(r"http://([\d.]+):(\d+)/(\w+)/", link).groups()
@@ -460,6 +473,76 @@ if link:
         wrong.append("The page for browsers doesn't show the file")
 else:
     wrong.append("There is no link for browsers")
+back()
+
+# A device outside sends something: a small program on the computer, through the port on which the app listens.
+def ports():
+    uid = re.search(r"userId=(\d+)", sh(f"dumpsys package {APP}")).group(1)
+    out = set()
+    for line in sh("cat /proc/net/tcp /proc/net/tcp6").splitlines():
+        part = line.split()
+        if len(part) > 7 and part[3] == "0A" and part[7] == uid:
+            out.add(int(part[1].rsplit(":", 1)[1], 16))
+    return out - {53317}
+
+
+def receive(answer, *files):
+    """Sends the files to the app and gives back what the sender saw."""
+    for port in sorted(ports()):
+        adb("forward", "tcp:45000", f"tcp:{port}")
+        sender = subprocess.Popen(["scripts/sender/build/install/sender/bin/sender", "45000", *files], stdout=subprocess.PIPE, stderr=open("seen/sender.log", "a"), text=True)
+        for _ in range(12):
+            time.sleep(1)
+            if find("Accept") or sender.poll() is not None:
+                break
+        if find("Accept"):
+            answer()
+            return sender.communicate(timeout=100)[0]
+        sender.kill()
+    wrong.append(f"Nobody was asked about files from outside, ports {ports()}")
+    return ""
+
+
+def yes():
+    time.sleep(1)
+    shot("64-asked")
+    tap("Accept")
+
+
+sh("input keyevent HOME")
+start()
+tap("More")
+tap("Send and receive nearby")
+time.sleep(4)
+said = receive(yes, "app/src/test/resources/photos/ember.jpg", "app/src/test/resources/photos/alpine.jpg", "app/src/test/resources/photos/forest.jpg")
+print(said)
+time.sleep(3)
+shot("65-arrived")
+if "Completed" not in said:
+    wrong.append(f"Receiving didn't work: {said}")
+there(f"{ROOT}/Download/Foldo/ember.jpg")
+same = sh(f"md5sum {ROOT}/Download/Foldo/alpine.jpg").split()[:1]
+import hashlib
+if same != [hashlib.md5(open("app/src/test/resources/photos/alpine.jpg", "rb").read()).hexdigest()]:
+    wrong.append("A received photo isn't the one that was sent")
+tap("Open folder")
+time.sleep(2)
+shot("66-in-folder")
+start()
+tap("More")
+tap("Send and receive nearby")
+time.sleep(4)
+said = receive(lambda: tap("Decline"), "README.md")
+if "Rejected" not in said:
+    wrong.append(f"Declining didn't work: {said}")
+there(f"{ROOT}/Download/Foldo/README.md", False)
+tap("Earlier transfers")
+shot("67-passed")
+back(2)
+# The receiver ends with the page.
+time.sleep(4)
+if "ReceiverForegroundService" in sh(f"dumpsys activity services {APP}"):
+    wrong.append("The receiver still runs after the page was closed")
 crashed("nearby")
 
 # ---- other computers: servers run beside the virtual phone, which knows that place as 10.0.2.2

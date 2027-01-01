@@ -82,6 +82,9 @@ class Task(
     var stopped = false
         internal set
 
+    /** For work that runs somewhere else and is only shown here. */
+    internal var onStop: (() -> Unit)? = null
+
     /** How far own work is. */
     fun show(
         done: Float?,
@@ -143,6 +146,19 @@ class Work(
     var running by mutableStateOf<Task?>(null)
         private set
 
+    /** Something that is sent nearby. It doesn't wait for the others, and they don't wait for it. */
+    var beside by mutableStateOf<Task?>(null)
+        private set
+
+    /** What the bar and the notification show. */
+    val shown: Task? get() = beside ?: running
+
+    fun putBeside(task: Task?) {
+        if (beside === task) return
+        beside = task
+        onBusy(shown != null)
+    }
+
     fun copy(
         sources: List<Item>,
         to: String,
@@ -177,6 +193,7 @@ class Work(
     }
 
     fun stop(task: Task) {
+        task.onStop?.let { return it() }
         task.stopped = true
         if (task == running) {
             // A paused one has to run to hear that it should stop.
@@ -198,7 +215,7 @@ class Work(
     private fun next() {
         val task = waiting.removeFirstOrNull()
         running = task
-        onBusy(task != null)
+        onBusy(shown != null)
         if (task == null) return
         scope.launch {
             val watch = launch { watch(task) }

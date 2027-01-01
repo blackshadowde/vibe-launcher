@@ -17,8 +17,8 @@ android {
         // Android 11: the first one where a file manager can be allowed to see all files.
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         ndk { abiFilters += System.getenv("ABI")?.takeIf { it.isNotBlank() } ?: "arm64-v8a" }
     }
 
@@ -75,6 +75,7 @@ android {
 
     packaging {
         resources.excludes += "META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += "**/*.proto"
         resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         resources.pickFirsts += "META-INF/{LICENSE,NOTICE,DEPENDENCIES}*"
     }
@@ -90,6 +91,9 @@ kotlin { jvmToolchain(17) }
 dependencies {
     val compose = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(compose)
+    implementation(project(":core-protocol"))
+    implementation(project(":discovery-android"))
+    implementation(project(":service-android"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")

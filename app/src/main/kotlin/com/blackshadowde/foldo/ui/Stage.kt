@@ -103,7 +103,7 @@ fun Stage(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
         val page = app.top.page
-        val full = page.full
+        val full = page.fullOn(wide)
         // Beside the camera and the bars of the system there is nothing to see or to touch.
         val way = LocalLayoutDirection.current
         val near = edges.calculateStartPadding(way)
@@ -132,9 +132,9 @@ fun Stage(
                                     val tones = tonesOf(open, home)
                                     if (onTop && active) LaunchedEffect(tones) { current = tones }
                                     val whole = open.page is Page.Look || open.page is Page.Play
-                                    val start = if (whole || which != shown.first()) 0.dp else if (open.page.full) near else side
+                                    val start = if (whole || which != shown.first()) 0.dp else if (open.page.fullOn(wide)) near else side
                                     Wall(tones) {
-                                        Box(Modifier.fillMaxSize().padding(start = start, end = if (whole || which != shown.last()) 0.dp else if (open.page.full) end else beside)) {
+                                        Box(Modifier.fillMaxSize().padding(start = start, end = if (whole || which != shown.last()) 0.dp else if (open.page.fullOn(wide)) end else beside)) {
                                             // Nothing on a page may look through itself.
                                             CompositionLocalProvider(LocalBehind provides null) {
                                                 holder.SaveableStateProvider(open.id) { PageOf(app, open, inner, edges, cells, wide) { menu = it } }
@@ -168,6 +168,9 @@ fun Stage(
 
 /** Pages that take the whole screen, without the bar. */
 private val Page.full: Boolean get() = this is Page.Look || this == Page.Copying || this is Page.Show || this is Page.Play || this is Page.Two || this is Page.Names || this is Page.Retouch || this is Page.Near || this is Page.Compare
+
+/** On tablets there is room for the pages at the side while something is sent. */
+private fun Page.fullOn(wide: Boolean): Boolean = full && !(wide && this is Page.Near)
 
 /** Pages with files that can be chosen. */
 private val Page.lists: Boolean get() = this is Page.Folder || this is Page.Group || this is Page.Below || this is Page.Tagged
@@ -287,8 +290,9 @@ private class Window(
     }
 }
 
+/** Some people have animations switched off for the whole device. */
 @Composable
-private fun animationsOn(): Boolean {
+fun animationsOn(): Boolean {
     val context = androidx.compose.ui.platform.LocalContext.current
     return remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
 }
@@ -439,7 +443,7 @@ private fun PageOf(
                 app.back()
             }, { app.share(app.shelf) }) { app.shelf = emptyList() }
         is Page.Retouch -> RetouchPage(app, page.item, bare)
-        is Page.Near -> NearPage(app, page.items, bare)
+        is Page.Near -> NearPage(app, page.items, bare, wide)
         is Page.Far -> FarPage(app, page.server, page.path, edges, cells, show)
         Page.Copying -> CopyingScreen(app.work.running, app.work.waiting, bare, { app.back() }, app.work::pause, app.work::stop)
     }
@@ -476,7 +480,7 @@ private fun barOf(
     val chosen = app.chosen
     return BarView(
         page,
-        app.work.running,
+        app.work.shown,
         app.work.waiting.size,
         chosen.size,
         chosen.values.sumOf { it.size },
@@ -513,7 +517,7 @@ private fun barActions(
 ) = object : BarActions {
     override fun switchTo(page: Page) = app.switchTo(page)
 
-    override fun showTask() = app.go(Page.Copying)
+    override fun showTask() = app.go(if (app.work.beside != null) Page.Near(emptyList()) else Page.Copying)
 
     override fun pause(
         task: Task,

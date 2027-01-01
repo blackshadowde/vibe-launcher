@@ -13,4 +13,10 @@
 - `sheet { close -> … }` shows anything as a sheet. Menus are in `ui/Actions.kt`, rare things one step further down.
 - `scripts/try.py` uses the app on a virtual phone with files from `scripts/samples.py` and real servers (`type=device`). Pictures of it are on the branch `device`.
 - Not built, because Android has nothing for it: administrator mode, terminal, Git, cloud drives through rclone, converting office documents and films into other formats.
-- Next: sending to devices nearby with the engine of Closeby, built in.
+- `share/` is the engine of Closeby (`core-protocol`, `discovery-android`, `service-android`, packages `dev.bluehouse.bada.*`), taken over with `scripts/take-share.sh`. Its tests and its notes stay there: read the `CLAUDE.md` of Closeby before changing it. Changed here and marked "Foldo:": `FolderDownloadsEnvironment` and its use, the fallback name, colour and icon. Words like "closeby knock" in hashes are part of the protocol and have to stay.
+- `app/.../share` is the sending side from Closeby (`Sender`, `Calls`, `Knock`, `Trusts`). `Nearby` joins it with LocalSend from the Rust engine, whose devices have ids with `local:`.
+- The receiver only runs while the page is open, or always when that is switched on. Closeby on the same phone answers as well.
+- `ReceiveActivity` lies over other apps and the lock screen. On a locked phone it only takes an answer: folders and files need the key.
+- `Flight` only leaves when the other side has said yes.
+- `scripts/sender` is a device that sends, for the trial. Bluetooth and Wi-Fi Direct can only be tried on real devices.
+- Left in Closeby: receiving from Huawei Share, copying text between paired devices, browser pages, sending over a hotspot for guests.

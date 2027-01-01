@@ -318,7 +318,9 @@ class AppState(
     /** Called whenever the app comes to the front: files change while it is away. */
     fun wake() {
         allowed = Environment.isExternalStorageManager()
-        if (allowed) refresh()
+        if (!allowed) return
+        refresh()
+        nearby.wake()
     }
 
     fun refresh() {
@@ -566,7 +568,11 @@ class AppState(
         }
     }
 
-    fun share(items: List<Item>) {
+    fun share(
+        items: List<Item>,
+        /** Straight to one app, instead of asking which one. */
+        straight: (Intent.() -> Unit)? = null,
+    ) {
         val files = items.filter { !it.dir }
         if (files.isEmpty()) return say("Folders can't be shared. Pack them into a zip first.")
         val uris = ArrayList(files.map { share(it) })
@@ -575,7 +581,8 @@ class AppState(
         val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
         intent.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-        context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (straight != null && runCatching { context.startActivity(intent.apply(straight).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+        context.startActivity(Intent.createChooser(intent.setPackage(null).setComponent(null), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         chosen = emptyMap()
     }
 

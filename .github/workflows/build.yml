@@ -173,7 +173,7 @@ jobs:
           key: engine-x86-${{ hashFiles('engine/Cargo.lock', 'engine/**/Cargo.toml') }}
           restore-keys: engine-x86-
       - run: engine/build-android.sh x86_64
-      - run: ./gradlew :app:assembleRelease
+      - run: ./gradlew :app:assembleRelease :sender:installDist
         env:
           ABI: x86_64
       - name: Make files of every kind, and servers that the virtual phone can reach

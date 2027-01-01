@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.blackshadowde.foldo.ui.Stage
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val state get() = (application as FoldoApp).state
@@ -27,7 +28,19 @@ class MainActivity : ComponentActivity() {
         val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(clear, clear)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) show(intent)
         setContent { Stage(state, ::allow) { moveTaskToBack(true) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        show(intent)
+    }
+
+    /** A notification or the sheet for received files leads to a folder. */
+    private fun show(intent: Intent?) {
+        val folder = intent?.getStringExtra(FOLDER) ?: return
+        if (File(folder).isDirectory && (state.top.page as? Page.Folder)?.path != folder) state.go(Page.Folder(folder))
     }
 
     override fun onStart() {
@@ -47,5 +60,9 @@ class MainActivity : ComponentActivity() {
             // Some makers only have the list of all apps.
             startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
+    }
+
+    companion object {
+        const val FOLDER = "folder"
     }
 }

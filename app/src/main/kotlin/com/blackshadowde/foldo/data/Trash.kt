@@ -157,9 +157,31 @@ class Prefs(
     var groupBy: GroupBy
         get() = GroupBy.entries.getOrElse(store.getInt("group", 0)) { GroupBy.Nothing }
         set(value) = store.edit().putInt("group", value.ordinal).apply()
-    var name: String
-        get() = store.getString("name", null) ?: android.os.Build.MODEL
+
+    /** The name for others, as it was kept before the engine for sending had a place for it. */
+    var oldName: String?
+        get() = store.getString("name", null)
         set(value) = store.edit().putString("name", value).apply()
+
+    /** Where received files go, or null for the usual folder. */
+    var saveTo: String?
+        get() = store.getString("saveTo", null)
+        set(value) = store.edit().putString("saveTo", value).apply()
+
+    /** Devices nearby can send to this one while the app is closed, too. */
+    var receiveAlways: Boolean
+        get() = store.getBoolean("receiveAlways", false)
+        set(value) = store.edit().putBoolean("receiveAlways", value).apply()
+
+    /** Knocking two devices together sends what is chosen. */
+    var knock: Boolean
+        get() = store.getBoolean("knock", true)
+        set(value) = store.edit().putBoolean("knock", value).apply()
+
+    /** What was sent and received. */
+    var passed: String
+        get() = store.getString("passed", "[]") ?: "[]"
+        set(value) = store.edit().putString("passed", value).apply()
     var darkPaper: Boolean
         get() = store.getBoolean("darkPaper", false)
         set(value) = store.edit().putBoolean("darkPaper", value).apply()

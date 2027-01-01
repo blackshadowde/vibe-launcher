@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- Devices nearby show up by themselves, also without a common Wi-Fi, and work with Closeby, Quick Share and LocalSend
+- Send by tapping a device, by carrying files onto it, or by knocking both together
+- A question with a number before anything is received, a folder of your choice, and devices that are always accepted
+- Transfers go on where they broke off
+- A list of earlier transfers
+- On tablets, devices and files beside each other
+
 ## 0.2.0
 
 - Undo, redo and a list of what was done

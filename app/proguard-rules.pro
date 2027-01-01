@@ -16,3 +16,7 @@
 -dontwarn com.sun.jna.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
+
+# The messages between the devices are read and written by reflection.
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
+-keep class dev.bluehouse.bada.** { *; }
