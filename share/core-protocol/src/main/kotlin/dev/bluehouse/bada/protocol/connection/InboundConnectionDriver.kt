@@ -16,6 +16,7 @@ import dev.bluehouse.bada.protocol.crypto.D2DKeyDerivation
 import dev.bluehouse.bada.protocol.crypto.D2DRole
 import dev.bluehouse.bada.protocol.crypto.pin.PinDerivation
 import dev.bluehouse.bada.protocol.crypto.securemessage.SecureChannel
+import dev.bluehouse.bada.protocol.endpoint.DeviceType
 import dev.bluehouse.bada.protocol.endpoint.EndpointInfo
 import dev.bluehouse.bada.protocol.medium.Medium
 import dev.bluehouse.bada.protocol.medium.MediumRegistry
@@ -122,6 +123,8 @@ internal class InboundConnectionDriver(
     private val onTrust: (trusted: Boolean, newKey: ByteArray?) -> Unit = { _, _ -> },
     /** The person has said that this sender is always accepted. */
     private val trustsNow: () -> Boolean = { false },
+    /** Foldo: told what kind of device sends, as soon as it has said so. */
+    private val onSender: (DeviceType) -> Unit = {},
 ) {
     private var framedConnection: FramedConnection? = null
     private var secureChannel: SecureChannel? = null
@@ -235,7 +238,9 @@ internal class InboundConnectionDriver(
                 .takeIf { it.hasEndpointInfo() }
                 ?.endpointInfo
                 ?.toByteArray()
-                ?.let { EndpointInfo.parse(it)?.deviceName }
+                ?.let { EndpointInfo.parse(it) }
+                ?.also { onSender(it.deviceType) }
+                ?.deviceName
 
         // Decode the peer's advertised mediums (Phase 4 framework). The
         // intersection with our local registry's current-medium-aware

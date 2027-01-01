@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.blackshadowde.foldo.data.Item
 import com.blackshadowde.foldo.data.item
+import com.blackshadowde.foldo.share.Shape
 import com.blackshadowde.foldo.ui.AskSheet
 import com.blackshadowde.foldo.ui.Evening
 import com.blackshadowde.foldo.ui.LocalApp
@@ -40,6 +41,7 @@ import com.blackshadowde.foldo.ui.ReceiveView
 import dev.bluehouse.bada.protocol.connection.InboundConnectionState
 import dev.bluehouse.bada.protocol.connection.ReceivedItem
 import dev.bluehouse.bada.protocol.connection.TransferItem
+import dev.bluehouse.bada.protocol.endpoint.DeviceType
 import dev.bluehouse.bada.service.downloads.SavedFiles
 import dev.bluehouse.bada.service.receiver.consent.ConsentIntents
 import dev.bluehouse.bada.service.receiver.consent.ConsentModalRegistry
@@ -158,7 +160,13 @@ class ReceiveActivity : ComponentActivity() {
         view =
             ReceiveView(
                 from = from,
-                shape = near.shapeOf(from),
+                shape =
+                    when (asked.connection.senderType) {
+                        DeviceType.TABLET, DeviceType.FOLDABLE -> Shape.Tablet
+                        DeviceType.LAPTOP -> Shape.Laptop
+                        DeviceType.PHONE -> Shape.Phone
+                        else -> near.shapeOf(from)
+                    },
                 code = asked.pin,
                 items = asked.items.filterIsInstance<TransferItem.File>().map { Item("", it.name, false, it.size, 0) },
                 texts = asked.items.count { it is TransferItem.Text },

@@ -196,7 +196,7 @@ private fun Asked(
     view: ReceiveView,
     actions: ReceiveActions,
 ) {
-    From(view, view.from, "Wants to send ${view.what}" + if (view.total > 0) ", ${sizeText(view.total)}" else "", big = true)
+    From(view, view.from, "Wants to send ${view.what}" + if (view.total > 0) ", ${sizeText(view.total).replace(' ', '\u00A0')}" else "", big = true)
     // Photos tell nothing by their names, and a long list hides the answer.
     val names = view.items.filter { it.kind != Kind.Photo && it.kind != Kind.Video }
     if (names.isNotEmpty()) {

@@ -10,6 +10,8 @@ import dev.bluehouse.bada.protocol.connection.InboundConnectionState
 import dev.bluehouse.bada.protocol.connection.InboundResult
 import dev.bluehouse.bada.protocol.connection.OutboundConnection
 import dev.bluehouse.bada.protocol.connection.OutboundResult
+import dev.bluehouse.bada.protocol.endpoint.DeviceType
+import dev.bluehouse.bada.protocol.endpoint.EndpointInfo
 import dev.bluehouse.bada.protocol.medium.Medium
 import dev.bluehouse.bada.protocol.transport.asConnectedTransport
 import dev.bluehouse.bada.service.downloads.DownloadsWriterFactory
@@ -57,12 +59,14 @@ class ShareTest {
                 val accepted = server.accept()
                 server.close()
                 val inbound = InboundConnection(accepted.asConnectedTransport(Medium.WIFI_LAN))
-                val outbound = OutboundConnection(transport = client.asConnectedTransport(Medium.WIFI_LAN))
+                val info = EndpointInfo(version = 1, hidden = false, deviceType = DeviceType.TABLET, reserved = false, metadata = ByteArray(EndpointInfo.METADATA_LEN), deviceName = "MatePad")
+                val outbound = OutboundConnection(transport = client.asConnectedTransport(Medium.WIFI_LAN), endpointInfo = info.serialize())
                 coroutineScope {
                     val sending = async { outbound.run(sourcesOf(what.map { it.item() }, "MatePad", "secret")) }
                     val answer =
                         launch {
                             inbound.state.first { it is InboundConnectionState.WaitingForUserConsent }
+                            assertEquals(DeviceType.TABLET, inbound.senderType)
                             inbound.submitUserConsent(accept)
                         }
                     val got = inbound.run(DownloadsWriterFactory.create(RuntimeEnvironment.getApplication()))

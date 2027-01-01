@@ -7,6 +7,7 @@ package dev.bluehouse.bada.protocol.connection
 
 import com.google.location.nearby.connections.proto.OfflineWireFormatsProto.OfflineFrame
 import com.google.location.nearby.connections.proto.OfflineWireFormatsProto.V1Frame
+import dev.bluehouse.bada.protocol.endpoint.DeviceType
 import dev.bluehouse.bada.protocol.medium.Medium
 import dev.bluehouse.bada.protocol.medium.MediumRegistry
 import dev.bluehouse.bada.protocol.payload.FileDestinationFactory
@@ -305,6 +306,7 @@ public class InboundConnection(
                     offeredKey = newKey
                 },
                 trustsNow = { trustsNow },
+                onSender = { senderType = it },
             )
         var how = FileDestinationFactory.Ended.BrokenOff
 
@@ -366,6 +368,11 @@ public class InboundConnection(
 
     @Volatile
     private var trustsNow: Boolean = false
+
+    /** Foldo: what kind of device sends. */
+    @Volatile
+    public var senderType: DeviceType = DeviceType.UNKNOWN
+        private set
 
     /** The sender knows what to do with being trusted. Set like [isTrusted]. */
     public val canTrust: Boolean get() = offeredKey != null

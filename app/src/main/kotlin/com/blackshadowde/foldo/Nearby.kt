@@ -249,6 +249,8 @@ class Nearby(
 
     /** With [now] the page is closed. Otherwise only another app is in front, maybe just for a moment. */
     fun close(now: Boolean) {
+        // Both ends of the page say goodbye when it is closed, and the last word mustn't be the patient one.
+        if (!now && !front) return
         if (front) {
             front = false
             knock.set(false)
