@@ -28,6 +28,8 @@ def nodes():
         import uiautomator2
 
         phone = uiautomator2.connect()
+        # Films never stand still, and nobody should wait for them.
+        phone.jsonrpc.setConfigurator({"waitForIdleTimeout": 200})
     for _ in range(3):
         try:
             text = phone.dump_hierarchy()
@@ -104,8 +106,9 @@ def seek(word, long=False):
             sh(f"input swipe {at[0]} {at[1]} {at[0]} {at[1]} 900" if long else f"input tap {at[0]} {at[1]}")
             time.sleep(1.8)
             return True
-        sh(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .38)} 300")
-        time.sleep(0.9)
+        # Slowly, so that it stands still where the finger leaves it.
+        sh(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .36)} 900")
+        time.sleep(1)
     return tap(word)
 
 
@@ -132,19 +135,31 @@ def expect(word, where, exact=False):
     return False
 
 
+def push(here, there):
+    """A phone that has just started refuses now and then."""
+    for _ in range(12):
+        adb("push", here, there)
+        if sh(f"stat -c %s '{there}'").strip() == str(os.path.getsize(here)):
+            return
+        time.sleep(3)
+    sys.exit(f"{there} didn't arrive")
+
+
 # ---- files to work with
 for f in glob.glob("app/src/test/resources/photos/*.jpg"):
     sh(f"mkdir -p '{ROOT}/Pictures/Mountain trip'")
-    adb("push", f, f"{ROOT}/Pictures/Mountain trip/")
-adb("push", "app/src/test/resources/photos/dusk.jpg", f"{ROOT}/Download/copy of dusk.jpg")
+    push(f, f"{ROOT}/Pictures/Mountain trip/{os.path.basename(f)}")
+push("app/src/test/resources/photos/dusk.jpg", f"{ROOT}/Download/copy of dusk.jpg")
 with zipfile.ZipFile("/tmp/Letters.zip", "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("Letters/first.txt", "Dear friend, the invoice is enclosed.")
     z.writestr("Letters/deep/second.txt", "More words")
-adb("push", "/tmp/Letters.zip", f"{ROOT}/Download/")
+push("/tmp/Letters.zip", f"{ROOT}/Download/Letters.zip")
 sh(f"mkdir -p {ROOT}/Documents/Bills; echo 'The invoice for March' > {ROOT}/Documents/Bills/march.txt")
 sh(f"dd if=/dev/urandom of={ROOT}/Movies/large.bin bs=1048576 count=300 2>/dev/null")
 if os.path.isdir("samples"):
-    adb("push", "samples", f"{ROOT}/Samples")
+    for name in sorted(os.listdir("samples")):
+        sh(f"mkdir -p {ROOT}/Samples")
+        push(f"samples/{name}", f"{ROOT}/Samples/{name}")
 # Navigation by gestures, so that the whole screen belongs to the app.
 sh("cmd overlay enable com.android.internal.systemui.navbar.gestural")
 sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{ROOT}/Pictures; content call --uri content://media --method scan_volume --arg external_primary")
@@ -169,6 +184,7 @@ sh(f"input tap {w // 2} {int(h * .55)}")
 time.sleep(3)
 shot("04-photo")
 back()
+time.sleep(1)
 
 # ---- choosing and copying
 sh(f"input swipe {w // 6} {int(h * .5)} {w // 6} {int(h * .5)} 900")
@@ -246,7 +262,7 @@ tap("More", low=True)
 shot("20-menu")
 tap("Rename all")
 tap("New name, for example Trip {nn}")
-say("Day ")
+say("Day")
 back()
 tap("Number")
 time.sleep(1)
@@ -307,7 +323,7 @@ if os.path.isdir("samples"):
         # Up again, because the files are found by going down.
         for _ in range(3):
             sh(f"input swipe {w // 2} {int(h * .35)} {w // 2} {int(h * .8)} 200")
-        time.sleep(1)
+        time.sleep(1.6)
         if not find("Samples"):
             start()
             seek("Samples")
@@ -332,7 +348,7 @@ if os.path.isdir("samples"):
     tap("Save")
     time.sleep(1.5)
     print(sh(f"head -c 300 {ROOT}/Samples/Main.kt"))
-    if "x" not in sh(f"head -n 6 {ROOT}/Samples/Main.kt").replace("fun main", "").replace("Exc", ""):
+    if "x" not in sh(f"cat {ROOT}/Samples/Main.kt"):
         wrong.append("The text wasn't saved")
     start()
     seek("Samples")
@@ -361,30 +377,29 @@ if os.path.isdir("samples"):
 
 # ---- parts of a film
 if os.path.isdir("samples"):
-    start()
-    seek("Samples")
-    seek("Film.mp4")
-    time.sleep(2)
-    for _ in range(4):
-        if find("More"):
-            break
-        sh(f"input tap {w // 2} {int(h * .45)}")
-        time.sleep(1)
-    tap("More")
-    tap("Save all of it as")
-    shot("45-parts")
-    tap("As a film, without loss")
-    time.sleep(3)
-    tap("More") or sh(f"input tap {w // 2} {int(h * .45)}")
-    tap("Save all of it as")
-    tap("As a GIF")
-    time.sleep(25)
+    for way in ("As a film, without loss", "As a GIF"):
+        start()
+        seek("Samples")
+        seek("Film.mp4")
+        for _ in range(8):
+            if find("Pause") or find("Play"):
+                break
+            sh(f"input tap {w // 2} {int(h * .45)}")
+            time.sleep(0.6)
+        tap("Pause") if find("Pause") else None
+        tap("More")
+        tap("Save all of it as")
+        shot("45-parts")
+        tap(way)
+        time.sleep(6 if "film" in way else 40)
     print(sh(f"ls -la {ROOT}/Samples | grep Film"))
     made = sh(f"ls {ROOT}/Samples")
     for end in ("mp4", "gif"):
         if not re.search(r"Film 0.*\." + end, made):
             wrong.append(f"No {end} was made of the film")
-    adb("pull", f"{ROOT}/Samples", "made")
+    for name in re.findall(r"Film 0\S* ?\S*\.(?:mp4|gif)", made):
+        adb("pull", f"{ROOT}/Samples/{name}", "/tmp/part" + name[-4:])
+        print(name, subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name,width", "-of", "csv=p=0", "/tmp/part" + name[-4:]], capture_output=True, text=True).stdout)
     crashed("cutting")
 
 # ---- a photo

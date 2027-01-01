@@ -472,7 +472,8 @@ fun Dots(
         it.marks.of(path)
     } ?: return
     if (mark.nothing) return
-    Row(modifier, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+    // On a ground of its own, because files are light and folders have every colour.
+    Row(modifier.clip(CircleShape).background(Color(0x99101218)).padding(horizontal = 6.dp, vertical = 3.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
         for (tint in mark.tints) Box(Modifier.size(9.dp).clip(CircleShape).background(Color(tint.rgb)).border(1.dp, Color(0x40000000), CircleShape))
         if (mark.stars > 0) {
             StarIcon(true, 12.dp)

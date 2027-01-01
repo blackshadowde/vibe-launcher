@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.blackshadowde.foldo.Held
 import com.blackshadowde.foldo.data.GroupBy
 import com.blackshadowde.foldo.data.Server
@@ -101,10 +104,14 @@ fun Stage(
         val wide = maxWidth >= 700.dp
         val page = app.top.page
         val full = page.full
-        val side = if (wide && !full) 124.dp else 0.dp
+        // Beside the camera and the bars of the system there is nothing to see or to touch.
+        val way = LocalLayoutDirection.current
+        val near = edges.calculateStartPadding(way)
+        val end = edges.calculateEndPadding(way)
+        val side = near + if (wide && !full) 124.dp else 0.dp
         val pair = app.pair.takeIf { wide && !full }
         val about = app.chosen.values.singleOrNull().takeIf { wide && pair == null && maxWidth >= 1000.dp && page.lists }
-        val beside = if (about != null) 350.dp else 0.dp
+        val beside = end + if (about != null) 350.dp else 0.dp
         val room = (maxWidth - side - beside) / (if (pair == null) 1 else 2)
         val cells = ((room / 122.dp).toInt() - app.size).coerceIn(2, 12)
         val bar = barOf(app, wide)
@@ -124,9 +131,10 @@ fun Stage(
                                 Growing(one.stack) { open, onTop ->
                                     val tones = tonesOf(open, home)
                                     if (onTop && active) LaunchedEffect(tones) { current = tones }
-                                    val start = if (open.page.full || which != shown.first()) 0.dp else side
+                                    val whole = open.page is Page.Look || open.page is Page.Play
+                                    val start = if (whole || which != shown.first()) 0.dp else if (open.page.full) near else side
                                     Wall(tones) {
-                                        Box(Modifier.fillMaxSize().padding(start = start, end = if (open.page.full) 0.dp else beside)) {
+                                        Box(Modifier.fillMaxSize().padding(start = start, end = if (whole || which != shown.last()) 0.dp else if (open.page.full) end else beside)) {
                                             // Nothing on a page may look through itself.
                                             CompositionLocalProvider(LocalBehind provides null) {
                                                 holder.SaveableStateProvider(open.id) { PageOf(app, open, inner, edges, cells, wide) { menu = it } }

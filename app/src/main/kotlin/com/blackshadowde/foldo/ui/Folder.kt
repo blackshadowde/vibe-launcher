@@ -137,7 +137,7 @@ fun FolderScreen(
                 if (title.isNotEmpty()) whole("g$title") { Title(title, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp)) }
                 if (flat) {
                     val small = view.look == View.Compact
-                    val half = view.wide > 5 || (small && view.wide > 2)
+                    val half = view.wide > 5
                     items(all, key = { it.path }, span = { GridItemSpan(if (half) maxLineSpan / 2 else maxLineSpan) }) { item ->
                         val spot = remember { Spot() }
                         val touched = Modifier.press(depth = 0.98f, onLong = { actions.choose(item) }) { touch(item, spot.rect) }.spot(spot).animateItem()
