@@ -287,7 +287,7 @@ private fun tablesOf(db: SQLiteDatabase): List<Table> {
         runCatching {
             val heads = db.rawQuery("SELECT * FROM ${quoted(name)} LIMIT 0", null).use { it.columnNames.toList().take(200) }
             val count = db.rawQuery("SELECT COUNT(*) FROM ${quoted(name)}", null).use { if (it.moveToFirst()) it.getLong(0) else 0 }
-            Table(name, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), heads.size, heads, heads.map { 60f + maxOf(it.length * 8f, 76f).coerceAtMost(200f) })
+            Table(name, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), heads.size, heads, heads.map { if (it.equals("id", ignoreCase = true)) 64f else 34f + maxOf(it.length * 9f, 86f).coerceAtMost(220f) })
         }.getOrNull()
     }
 }

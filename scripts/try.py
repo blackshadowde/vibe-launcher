@@ -314,7 +314,7 @@ crashed("names, tags and packing")
 # ---- every kind of file
 KINDS = {
     "Plan.docx": "What to bring", "Budget.xlsx": "January", "Slides.pptx": "Ridge trip", "Lease.pdf": "Page 1 of 3", "Readme.md": "file manager", "Data.json": "sizes", "Main.kt": "Main.kt", "Table.csv": "ridge", "app.log": "something happened",
-    "People.vcf": "Mira Holt", "Trip.ics": "First lift", "Letter.eml": "The hut", "Cube.stl": "12 triangles", "Colours.gpl": "Lake", "Round.ttf": "Characters", "Places.db": "Hut 1", "Book.epub": "It began to snow", "Paint.tga": "Paint.tga",
+    "People.vcf": "Mira Holt", "Trip.ics": "First lift", "Letter.eml": "The hut", "Cube.stl": "12 triangles", "Colours.gpl": "Lake", "Round.ttf": "Designer", "Places.db": "Hut 1", "Book.epub": "It began to snow", "Paint.tga": "Paint.tga",
 }
 if os.path.isdir("samples"):
     start()

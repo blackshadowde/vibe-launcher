@@ -213,7 +213,12 @@ private fun tonesOf(
 
 private fun coverOf(open: Open): Item? =
     when (val page = open.page) {
-        is Page.Folder, is Page.Group, is Page.Below, is Page.Tagged -> open.items?.firstOrNull { it.kind == Kind.Photo }
+        is Page.Folder, is Page.Group, is Page.Below, is Page.Tagged -> {
+            // One picture among many other files doesn't speak for the folder.
+            val files = open.items.orEmpty().filter { !it.dir }
+            val photos = files.count { it.kind == Kind.Photo }
+            if (photos * 3 >= files.size) files.firstOrNull { it.kind == Kind.Photo } else null
+        }
         is Page.Look -> page.photos.getOrNull(page.at)
         else -> null
     }

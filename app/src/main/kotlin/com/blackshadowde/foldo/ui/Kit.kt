@@ -409,7 +409,8 @@ fun Picture(
     val (paper, ink) = paperOf(item.kind)
     Box(modifier.clip(RoundedCornerShape(corner)).background(if (image != null) Color.Transparent else if (item.kind == Kind.Photo || item.kind == Kind.Video) White.copy(alpha = 0.12f) else paper), contentAlignment = Alignment.Center) {
         if (image != null) {
-            Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // Of a page the beginning says more than the middle.
+            Image(image, null, Modifier.fillMaxSize(), alignment = if (item.kind == Kind.Paper) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop)
             if (item.kind == Kind.Video) {
                 Box(Modifier.size(if (big) 34.dp else 22.dp).clip(CircleShape).background(Color(0x8C000000)), contentAlignment = Alignment.Center) { SignIcon(Sign.Play, if (big) 17.dp else 11.dp) }
             }
