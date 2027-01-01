@@ -1,0 +1,74 @@
+step 1: initial transport open medium=WIFI_LAN endpointId=CiVG endpointInfo.size=29
+step 1: advertising mediums=[WIFI_LAN]
+step 1: wifi capabilities supports5Ghz=false supports6Ghz=false staFrequency=-1
+step 1: sent ConnectionRequest, probing pre-UKEY2 upgrade
+step 1: pre-secure active medium=WIFI_LAN
+step 2: UKEY2 client handshake complete (dhs.size=32)
+step 3: sending our ConnectionResponse, size=24
+step 3: sent our ConnectionResponse{ACCEPT}
+step 4: awaiting peer ConnectionResponse...
+step 4: received peer ConnectionResponse type=CONNECTION_RESPONSE hasConnectionResponse=true
+step 4: peer.response=ACCEPT status=0 osType=ANDROID safeToDisconnectVersion=1
+step 5: D2D keys derived, PIN=0073
+step 8: sending initial PKE frame
+fsm: effect=SendFrame(PAIRED_KEY_ENCRYPTION)
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: rx SharingFrame type=PAIRED_KEY_ENCRYPTION
+fsm: effect=SendFrame(PAIRED_KEY_RESULT)
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: rx SharingFrame type=PAIRED_KEY_RESULT
+fsm: effect=SendFrame(INTRODUCTION)
+fsm: awaiting receiver acceptance timeout=30000ms
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: rx SharingFrame type=RESPONSE
+fsm: effect=ReadyToSendPayloads
+fsm: effect=Completed
+fsm: streamPayloadsAndComplete START files=3 texts=0 totalSize=70022
+fsm: streamOneFile START name=ember.jpg size=23308 payloadId=77036210125220918
+fsm: streamOneFile first chunk written bytesSent=23308
+fsm: streamOneFile loop end chunks=2 bytesSent=23308
+fsm: streamOneFile DONE name=ember.jpg
+fsm: streamOneFile START name=alpine.jpg size=22484 payloadId=3334430171017668610
+fsm: streamOneFile first chunk written bytesSent=45792
+fsm: streamOneFile loop end chunks=2 bytesSent=45792
+fsm: streamOneFile DONE name=alpine.jpg
+fsm: streamOneFile START name=forest.jpg size=24230 payloadId=3843034477116293227
+fsm: streamOneFile first chunk written bytesSent=70022
+fsm: streamOneFile loop end chunks=2 bytesSent=70022
+fsm: streamOneFile DONE name=forest.jpg
+fsm: all files streamed, sending Disconnection (peer safeToDisconnectVersion=1)
+fsm: dispatch terminal=Completed
+fsm: safe-disconnect peer Disconnection ack=false
+step 1: initial transport open medium=WIFI_LAN endpointId=2k7J endpointInfo.size=29
+step 1: advertising mediums=[WIFI_LAN]
+step 1: wifi capabilities supports5Ghz=false supports6Ghz=false staFrequency=-1
+step 1: sent ConnectionRequest, probing pre-UKEY2 upgrade
+step 1: pre-secure active medium=WIFI_LAN
+step 2: UKEY2 client handshake complete (dhs.size=32)
+step 3: sending our ConnectionResponse, size=24
+step 3: sent our ConnectionResponse{ACCEPT}
+step 4: awaiting peer ConnectionResponse...
+step 4: received peer ConnectionResponse type=CONNECTION_RESPONSE hasConnectionResponse=true
+step 4: peer.response=ACCEPT status=0 osType=ANDROID safeToDisconnectVersion=1
+step 5: D2D keys derived, PIN=7648
+step 8: sending initial PKE frame
+fsm: effect=SendFrame(PAIRED_KEY_ENCRYPTION)
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: rx SharingFrame type=PAIRED_KEY_ENCRYPTION
+fsm: effect=SendFrame(PAIRED_KEY_RESULT)
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: rx SharingFrame type=PAIRED_KEY_RESULT
+fsm: effect=SendFrame(INTRODUCTION)
+fsm: awaiting receiver acceptance timeout=30000ms
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: dispatch event=Wire(PAYLOAD_TRANSFER) fsmState=OutboundSharingState
+fsm: rx SharingFrame type=RESPONSE
+fsm: effect=Rejected(status=REJECT)
+fsm: effect=Cancelled
+fsm: terminalResultFromState resolving state=Rejected
+fsm: safe-disconnect peer Disconnection ack=false
